@@ -21,6 +21,7 @@ interface Props {
   note: Note
   folders: string[]
   searchQuery?: string
+  layout?: 'tiles' | 'list' | 'compact'
   onOpen: (id: string) => void
   onPin: (id: string, pinned: boolean) => void
   onDelete: (id: string) => void
@@ -31,7 +32,7 @@ interface Props {
 }
 
 export function NoteCard({
-  note, folders, searchQuery = '', onOpen, onPin, onDelete, onMove, onAddFolder, onRenameFolder, onDeleteFolder,
+  note, folders, searchQuery = '', layout = 'tiles', onOpen, onPin, onDelete, onMove, onAddFolder, onRenameFolder, onDeleteFolder,
 }: Props) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [newFolder, setNewFolder] = useState('')
@@ -87,6 +88,9 @@ export function NoteCard({
     return `${start > 0 ? '…' : ''}${flat.slice(start, end)}${end < flat.length ? '…' : ''}`
   })()
   const expense = note.finance?.type === 'expense'
+  const financeTitle = (note.finance?.title ?? '').trim() || (expense ? 'Pengeluaran' : 'Pemasukan')
+  const isTile = layout === 'tiles'
+  const isList = layout === 'list'
 
   const onDragStart = (e: DragEvent) => {
     e.dataTransfer.setData('text/plain', note.id)
@@ -101,21 +105,22 @@ export function NoteCard({
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
       onClick={() => onOpen(note.id)}
-      className={`group relative mb-4 break-inside-avoid cursor-pointer rounded-2xl border border-slate-200/70 dark:border-slate-700/70 p-4 shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition ${colorMap[note.color]} ${dragging ? 'opacity-50' : ''}`}
+      className={`group relative ${isTile ? 'mb-4 break-inside-avoid' : 'mb-2'} cursor-pointer rounded-2xl border border-slate-200/70 dark:border-slate-700/70 ${isList ? 'p-3' : 'p-4'} shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition ${colorMap[note.color]} ${dragging ? 'opacity-50' : ''}`}
     >
       <div className='flex items-start gap-1.5 pr-7'>
         <h3 className='min-w-0 flex-1 font-semibold text-stone-900 dark:text-amber-50 mb-1 line-clamp-2'>
           {highlightText(note.title || 'Tanpa judul', searchQuery)}
         </h3>
-        {note.pinned && <Pin className='mt-1 h-4 w-4 shrink-0 text-slate-500' />}
+        {note.pinned && <Pin className='mt-1 h-4 w-4 shrink-0 fill-indigo-500 text-indigo-500' aria-label='Disematkan' />}
       </div>
       {thumb && (
-        <img src={thumb} alt='' className='mb-2 max-h-40 w-full rounded-xl object-cover' loading='lazy' />
+        <img src={thumb} alt='' className={`mb-2 rounded-xl object-cover ${isList ? 'max-h-28 w-full' : layout === 'compact' ? 'max-h-24 w-full' : 'max-h-40 w-full'}`} loading='lazy' />
       )}
       {note.finance && note.finance.amount > 0 && (
-        <p className={`mb-1.5 inline-flex items-center gap-1 text-sm font-semibold ${expense ? 'text-red-600 dark:text-red-300' : 'text-emerald-600 dark:text-emerald-300'}`}>
-          <Wallet className='h-4 w-4' />
-          {expense ? '−' : '+'}{formatRupiah(note.finance.amount)}
+        <p className={`mb-1.5 flex flex-wrap items-center gap-1 text-sm font-semibold ${expense ? 'text-red-600 dark:text-red-300' : 'text-emerald-600 dark:text-emerald-300'}`}>
+          <Wallet className='h-4 w-4 shrink-0' />
+          <span>{expense ? '−' : '+'}{formatRupiah(note.finance.amount)}</span>
+          <span className='font-normal text-stone-700 dark:text-stone-200'>· {highlightText(financeTitle, searchQuery)}</span>
           {note.finance.category && <span className='font-normal text-stone-500 dark:text-stone-400'>· {note.finance.category}</span>}
         </p>
       )}
@@ -255,7 +260,7 @@ export function NoteCard({
         </div>
       )}
 
-      <p className="text-sm text-stone-700 dark:text-amber-100/80 line-clamp-4 whitespace-pre-wrap">
+      <p className={`text-sm text-stone-700 dark:text-amber-100/80 whitespace-pre-wrap ${layout === 'compact' ? 'line-clamp-2' : isList ? 'line-clamp-3' : 'line-clamp-4'}`}>
         {snippet ? highlightText(snippet, searchQuery) : 'Catatan kosong'}
       </p>
       {note.folder && (
@@ -277,11 +282,15 @@ export function NoteCard({
           ))}
         </div>
       )}
-      <div className="absolute bottom-3 right-3 flex gap-1 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100">
+      <div className={`absolute right-3 flex gap-1 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100 ${isTile ? 'bottom-3' : 'bottom-2'}`}
+        aria-label={note.pinned ? 'Lepas sematan' : 'Sematkan catatan'}
+      >
         <button
           onClick={(e) => { e.stopPropagation(); onPin(note.id, !note.pinned) }}
-          className="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700"
-          title="Pin"
+          className={`p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 ${note.pinned ? 'bg-indigo-100 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-200' : ''}`}
+          title={note.pinned ? 'Lepas sematan' : 'Sematkan'}
+          aria-label={note.pinned ? 'Lepas sematan' : 'Sematkan catatan'}
+          aria-pressed={note.pinned}
         >
           <Pin className="w-4 h-4" />
         </button>

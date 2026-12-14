@@ -23,7 +23,7 @@ export function NoteMediaPanel({ attachments, finance, onAttachmentsChange, onFi
 
   const applyScan = (scan: ReceiptScan, current: Finance | null): Finance | null => {
     if (scan.amount === undefined && !scan.date && !scan.merchant && !scan.typeHint) return current
-    const base: Finance = current ?? { type: 'expense', amount: 0, category: '', date: todayKey(), merchant: '' }
+    const base: Finance = current ?? { type: 'expense', title: '', amount: 0, category: '', date: todayKey(), merchant: '' }
     return {
       ...base,
       type: scan.typeHint ?? base.type,
@@ -90,7 +90,7 @@ export function NoteMediaPanel({ attachments, finance, onAttachmentsChange, onFi
   const remove = (id: string) => onAttachmentsChange(attachments.filter((a) => a.id !== id))
 
   const patchFinance = (patch: Partial<Finance>) => {
-    const base: Finance = finance ?? { type: 'expense', amount: 0, category: '', date: todayKey(), merchant: '' }
+    const base: Finance = finance ?? { type: 'expense', title: '', amount: 0, category: '', date: todayKey(), merchant: '' }
     onFinanceChange({ ...base, ...patch })
   }
 
@@ -100,7 +100,7 @@ export function NoteMediaPanel({ attachments, finance, onAttachmentsChange, onFi
   }
 
   const clearFinance = () => onFinanceChange(null)
-  const hasFinance = Boolean(finance && (finance.amount > 0 || finance.category || finance.merchant))
+  const hasFinance = Boolean(finance && (finance.amount > 0 || finance.category || finance.merchant || finance.title.trim()))
 
   return (
     <div className='space-y-5'>
@@ -109,7 +109,7 @@ export function NoteMediaPanel({ attachments, finance, onAttachmentsChange, onFi
           <Wallet className='h-5 w-5 text-indigo-500' /> Catat Keuangan
         </h3>
         <p className='mb-3 text-sm text-stone-500 dark:text-stone-400'>
-          Isi jumlah dan kategori untuk pemasukan atau pengeluaran. Tambahkan bukti bayar di bawah, lalu jumlah, tanggal, dan toko akan terisi otomatis bila nota terbaca.
+          Isi nama transaksi, jumlah, dan kategori untuk pemasukan atau pengeluaran. Tambahkan bukti bayar di bawah, lalu jumlah, tanggal, dan toko akan terisi otomatis bila nota terbaca.
         </p>
         <div className='flex flex-wrap gap-2'>
           {(['expense', 'income'] as FinanceType[]).map((t) => (
@@ -129,6 +129,21 @@ export function NoteMediaPanel({ attachments, finance, onAttachmentsChange, onFi
           )}
         </div>
         <div className='mt-3 grid grid-cols-2 gap-2'>
+          <label className='col-span-2 block'>
+            <span className='mb-1 block text-xs font-medium text-stone-500 dark:text-stone-400'>Nama transaksi</span>
+            <input
+              value={finance?.title ?? ''}
+              onChange={(e) => patchFinance({ title: e.target.value })}
+              list='finance-titles'
+              placeholder={finance?.type === 'income' ? 'mis. Terima gaji, Bonus' : 'mis. Beli obat, Bayar hutang'}
+              className='w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500 dark:border-stone-700 dark:bg-stone-900 dark:text-amber-50'
+            />
+            <datalist id='finance-titles'>
+              {['Beli obat', 'Bayar hutang', 'Terima gaji', 'Beli makan', 'Bayar listrik', 'Bayar internet', 'Bensin', 'Parkir', 'Belanja bulanan', 'Transfer keluar'].map((c) => (
+                <option key={c} value={c} />
+              ))}
+            </datalist>
+          </label>
           <label className='block'>
             <span className='mb-1 block text-xs font-medium text-stone-500 dark:text-stone-400'>Jumlah (Rp)</span>
             <input

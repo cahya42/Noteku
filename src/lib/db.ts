@@ -49,6 +49,15 @@ export class NotesDB extends Dexie {
         if (!note.finance) note.finance = null
       })
     })
+    this.version(6).stores({
+      notes: 'id, title, pinned, updatedAt, folder, *tags',
+      tombstones: 'id, deletedAt',
+      folders: 'name, createdAt',
+    }).upgrade(async (tx) => {
+      await tx.table('notes').toCollection().modify((note: Note) => {
+        if (note.finance && typeof note.finance.title !== 'string') note.finance.title = ''
+      })
+    })
   }
 }
 

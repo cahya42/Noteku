@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { Check, Folder, X } from 'lucide-react'
+import { Check, Folder, Pin, X } from 'lucide-react'
 import type { NoteColor } from '../types'
 
 interface Props {
   folders: string[]
-  onCreate: (title: string, body: string, color: NoteColor, folder: string) => Promise<void>
+  onCreate: (title: string, body: string, color: NoteColor, folder: string, pinned: boolean) => Promise<void>
 }
 
 const colors: { value: NoteColor; hex: string; label: string }[] = [
@@ -39,6 +39,7 @@ export function QuickComposer({ folders, onCreate }: Props) {
   const [body, setBody] = useState('')
   const [color, setColor] = useState<NoteColor>('default')
   const [folder, setFolder] = useState('')
+  const [pinned, setPinned] = useState(false)
   const [saving, setSaving] = useState(false)
 
   const canSave = (title.trim().length > 0 || body.trim().length > 0) && !saving
@@ -47,11 +48,12 @@ export function QuickComposer({ folders, onCreate }: Props) {
     if (!canSave) return
     setSaving(true)
     try {
-      await onCreate(title.trim(), body.trim(), color, folder.trim())
+      await onCreate(title.trim(), body.trim(), color, folder.trim(), pinned)
       setTitle('')
       setBody('')
       setColor('default')
       setFolder('')
+      setPinned(false)
       setOpen(false)
     } finally {
       setSaving(false)
@@ -110,6 +112,17 @@ export function QuickComposer({ folders, onCreate }: Props) {
           />
         ))}
         <div className='ml-auto flex items-center gap-2'>
+          <button
+            type='button'
+            onClick={() => setPinned((v) => !v)}
+            aria-pressed={pinned}
+            aria-label={pinned ? 'Lepas sematan' : 'Sematkan catatan ini'}
+            title={pinned ? 'Disematkan. Klik untuk melepas.' : 'Sematkan catatan ini'}
+            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-sm ${pinned ? 'bg-indigo-500 text-white hover:bg-indigo-600' : 'text-stone-600 hover:bg-stone-200/60 dark:text-amber-100 dark:hover:bg-stone-700'}`}
+          >
+            <Pin className='h-4 w-4' />
+            <span className='hidden sm:inline'>{pinned ? 'Disematkan' : 'Sematkan'}</span>
+          </button>
           <button
             onClick={() => setOpen(false)}
             className='inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-sm text-stone-600 hover:bg-stone-200/60 dark:text-amber-100 dark:hover:bg-stone-700'

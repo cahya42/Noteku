@@ -43,6 +43,8 @@ export type FinanceType = 'expense' | 'income'
 
 export interface Finance {
   type: FinanceType
+  /** Nama transaksi, mis. "Beli obat", "Bayar hutang", "Terima gaji". */
+  title: string
   amount: number
   category: string
   /** yyyy-mm-dd */

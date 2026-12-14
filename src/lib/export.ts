@@ -98,7 +98,8 @@ export function noteToMarkdown(note: Note): string {
   md += text + '\n\n'
   if (note.finance && note.finance.amount > 0) {
     const label = note.finance.type === 'income' ? 'Pemasukan' : 'Pengeluaran'
-    md += `${label}: Rp${note.finance.amount.toLocaleString('id-ID')}`
+    const finTitle = note.finance.title?.trim()
+    md += finTitle ? `${label} — ${finTitle}: Rp${note.finance.amount.toLocaleString('id-ID')}` : `${label}: Rp${note.finance.amount.toLocaleString('id-ID')}`
     if (note.finance.category) md += ` (${note.finance.category})`
     if (note.finance.date) md += ` — ${note.finance.date}`
     if (note.finance.merchant) md += ` — ${note.finance.merchant}`

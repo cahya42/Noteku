@@ -2,14 +2,10 @@ import { useEditor, EditorContent } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import TaskList from '@tiptap/extension-task-list'
 import TaskItem from '@tiptap/extension-task-item'
-import { Table } from '@tiptap/extension-table'
-import TableRow from '@tiptap/extension-table-row'
-import TableCell from '@tiptap/extension-table-cell'
-import TableHeader from '@tiptap/extension-table-header'
 import Placeholder from '@tiptap/extension-placeholder'
 import {
   Bold, Italic, Underline as UIcon, Strikethrough, List, ListOrdered, CheckSquare,
-  Quote, Code, Table as TableIcon, Heading1, Heading2, Heading3, Undo, Redo,
+  Quote, Code, Heading1, Heading2, Heading3, Undo, Redo,
 } from 'lucide-react'
 import { useEffect } from 'react'
 
@@ -24,10 +20,6 @@ export function RichTextEditor({ content, onChange }: Props) {
       StarterKit,
       TaskList,
       TaskItem.configure({ nested: true }),
-      Table.configure({ resizable: true }),
-      TableRow,
-      TableCell,
-      TableHeader,
       Placeholder.configure({ placeholder: 'Mulai menulis...' }),
     ],
     content: content || { type: 'doc', content: [{ type: 'paragraph' }] },
@@ -72,7 +64,6 @@ export function RichTextEditor({ content, onChange }: Props) {
         <span className="w-px bg-slate-300 dark:bg-slate-600 mx-1" />
         <button className={btn(editor.isActive('blockquote'))} onClick={() => editor.chain().focus().toggleBlockquote().run()} title="Quote"><Quote className="w-4 h-4" /></button>
         <button className={btn(editor.isActive('codeBlock'))} onClick={() => editor.chain().focus().toggleCodeBlock().run()} title="Code"><Code className="w-4 h-4" /></button>
-        <button className={btn(false)} onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()} title="Tabel"><TableIcon className="w-4 h-4" /></button>
         <span className="w-px bg-slate-300 dark:bg-slate-600 mx-1" />
         <button className={btn(false)} onClick={() => editor.chain().focus().undo().run()} title="Undo"><Undo className="w-4 h-4" /></button>
         <button className={btn(false)} onClick={() => editor.chain().focus().redo().run()} title="Redo"><Redo className="w-4 h-4" /></button>

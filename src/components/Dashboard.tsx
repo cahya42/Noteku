@@ -2,6 +2,7 @@ import { useState, useMemo, useRef, useEffect } from 'react'
 import {
   Plus, Search, Moon, Sun, MoreVertical, Upload, Download, FileText,
   AlertTriangle, Grid3x3, Folder, Tag, X, Smartphone,
+  LayoutGrid, Rows3, AlignJustify, ClipboardPaste, FileUp, Check,
 } from 'lucide-react'
 import { NoteCard } from './NoteCard'
 import { QuickComposer } from './QuickComposer'
@@ -11,6 +12,8 @@ import { useUIStore } from '../store/useStore'
 import { exportJSON, readImportFile, noteToMarkdown } from '../lib/export'
 import { sameOwner } from '../lib/owner'
 import { getInstallState, promptInstall, subscribeInstall } from '../lib/pwaInstall'
+import { importedTextToNote } from '../lib/importText'
+import type { NoteLayout } from '../store/useStore'
 import type { InstallState } from '../lib/pwaInstall'
 
 interface Props {
@@ -19,7 +22,7 @@ interface Props {
   owner: string
   onSetOwner: (name: string) => void
   onCreate: () => void
-  onQuickCreate: (title: string, body: string, color: NoteColor, folder: string) => Promise<void>
+  onQuickCreate: (title: string, body: string, color: NoteColor, folder: string, pinned: boolean) => Promise<void>
   onOpen: (id: string) => void
   onPin: (id: string, pinned: boolean) => void
   onDelete: (id: string) => void
@@ -28,12 +31,22 @@ interface Props {
   onRenameFolder: (from: string, to: string) => void
   onDeleteFolder: (name: string) => void
   onImport: (payload: ImportPayload) => Promise<string>
+  onImportText: (title: string, html: string, folder: string) => Promise<void>
 }
 
 export function Dashboard({
   notes, folders, owner, onSetOwner, onCreate, onQuickCreate, onOpen, onPin, onDelete, onMoveNote, onAddFolder,
-  onRenameFolder, onDeleteFolder, onImport,
+  onRenameFolder, onDeleteFolder, onImport, onImportText,
 }: Props) {
+  const layout = useUIStore((s) => s.layout)
+  const setLayout = useUIStore((s) => s.setLayout)
+  const [layoutOpen, setLayoutOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
+  const [importText, setImportText] = useState('')
+  const [importTitle, setImportTitle] = useState('')
+  const [importFolder, setImportFolder] = useState('')
+  const [importBusy, setImportBusy] = useState(false)
+  const importTextRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const [tagFilter, setTagFilter] = useState<string | null>(null)
   const [folderFilter, setFolderFilter] = useState<string | null>(null)
@@ -50,15 +63,11 @@ export function Dashboard({
   const fileRef = useRef<HTMLInputElement>(null)
   const dark = useUIStore((s) => s.dark)
   const toggleDark = useUIStore((s) => s.toggleDark)
-
   useEffect(() => subscribeInstall(setInstallState), [])
-
   const handleInstallClick = async () => {
     if (installState.canInstall) {
       const outcome = await promptInstall()
-      if (outcome === 'dismissed') {
-        setNotice('Pemasangan dibatalkan. Anda bisa pasang nanti dari tombol ini.')
-      }
+      if (outcome === 'dismissed') setNotice('Pemasangan dibatalkan. Anda bisa pasang nanti dari tombol ini.')
       return
     }
     setInstallHintOpen((open) => !open)
@@ -90,6 +99,7 @@ export function Dashboard({
         plain(n.contentHtml || '').toLowerCase().includes(q) ||
         (n.folder ?? '').toLowerCase().includes(q) ||
         n.tags.some((t) => t.toLowerCase().includes(q)) ||
+        (n.finance?.title ?? '').toLowerCase().includes(q) ||
         (n.finance?.category ?? '').toLowerCase().includes(q) ||
         (n.finance?.merchant ?? '').toLowerCase().includes(q) ||
         (n.finance && String(n.finance.amount).includes(q.replace(/[^0-9]/g, '')))
@@ -178,6 +188,37 @@ export function Dashboard({
     }
   }
 
+  const handleTextFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    try {
+      const text = await file.text()
+      const note = importedTextToNote(text, file.name)
+      setImportTitle(note.title)
+      setImportText(text)
+      setNotice(`File "${file.name}" siap. Periksa isi, lalu klik Simpan catatan.`)
+    } catch {
+      setError('File tidak dapat dibaca.')
+    }
+  }
+
+  const submitImportText = async () => {
+    if (!importText.trim() || importBusy) return
+    setImportBusy(true)
+    try {
+      const auto = importedTextToNote(importText)
+      await onImportText(importTitle.trim() || auto.title, auto.html, importFolder.trim())
+      setImportText('')
+      setImportTitle('')
+      setImportFolder('')
+      setImportOpen(false)
+      setNotice('Catatan dari luar sudah disimpan dengan format rapi.')
+    } catch {
+      setError('Simpan catatan gagal.')
+    } finally { setImportBusy(false) }
+  }
+
   const handleExport = () => {
     setMenuOpen(false)
     void exportJSON(notes, owner, folders)
@@ -252,6 +293,26 @@ export function Dashboard({
           </button>
 
           <div className='relative shrink-0'>
+            <button onClick={() => setLayoutOpen((o) => !o)} title='Tampilan catatan' aria-label='Pengaturan tampilan catatan' aria-expanded={layoutOpen} className='rounded-lg p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 sm:p-2'>
+              <LayoutGrid className='h-5 w-5' />
+            </button>
+            {layoutOpen && (
+              <>
+                <div className='fixed inset-0 z-20' onClick={() => setLayoutOpen(false)} />
+                <div className='absolute right-0 top-full z-30 mt-1 w-52 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-stone-800'>
+                  <p className='px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-stone-400'>Tampilan catatan</p>
+                  {([['tiles', 'Ubin', LayoutGrid], ['list', 'Memanjang', Rows3], ['compact', 'Kompak', AlignJustify]] as const).map(([value, label, Icon]) => (
+                    <button key={value} onClick={() => { setLayout(value as NoteLayout); setLayoutOpen(false) }} className='flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-amber-50 dark:text-amber-100 dark:hover:bg-stone-700'>
+                      <Icon className='h-4 w-4 shrink-0' /> <span className='flex-1'>{label}</span>
+                      {layout === value && <Check className='h-4 w-4 text-indigo-500' />}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+
+          <div className='relative shrink-0'>
             <button
               onClick={() => setMenuOpen((open) => !open)}
               title='Menu'
@@ -278,6 +339,11 @@ export function Dashboard({
                     <Download className='h-4 w-4 shrink-0' /> Ekspor JSON untuk sinkron
                   </button>
                   <p className='px-3 pb-2 pt-1 text-xs leading-snug text-stone-400'>Di perangkat lain, pilih “Impor / gabung JSON”. Catatan terbaru tetap dipakai.</p>
+                  <div className='my-1 border-t border-stone-100 dark:border-stone-700' />
+                  <p className='px-3 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-stone-400'>Dari luar aplikasi</p>
+                  <button onClick={() => { setMenuOpen(false); setImportOpen(true) }} className='flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-amber-50 dark:text-amber-100 dark:hover:bg-stone-700'>
+                    <ClipboardPaste className='h-4 w-4 shrink-0' /> Tempel tulisan / pilih file
+                  </button>
                   <div className='my-1 border-t border-stone-100 dark:border-stone-700' />
                   <p className='px-3 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-stone-400'>Cadangan</p>
                   <button
@@ -433,11 +499,12 @@ export function Dashboard({
                 <h2 className='mb-3 text-xs font-semibold uppercase tracking-wide text-stone-500 dark:text-stone-400'>
                   Disematkan
                 </h2>
-                <div className='columns-1 gap-4 sm:columns-2 lg:columns-3'>
+                <div className={layout === 'tiles' ? 'columns-1 gap-4 sm:columns-2 lg:columns-3' : 'flex flex-col gap-2'}>
                   {pinned.map((n) => (
                     <NoteCard
                       key={n.id}
                       note={n}
+                      layout={layout}
                       folders={folders}
                       searchQuery={query}
                       onOpen={onOpen}
@@ -460,11 +527,12 @@ export function Dashboard({
                     Lainnya
                   </h2>
                 )}
-                <div className='columns-1 gap-4 sm:columns-2 lg:columns-3'>
+                <div className={layout === 'tiles' ? 'columns-1 gap-4 sm:columns-2 lg:columns-3' : 'flex flex-col gap-2'}>
                   {others.map((n) => (
                     <NoteCard
                       key={n.id}
                       note={n}
+                      layout={layout}
                       folders={folders}
                       searchQuery={query}
                       onOpen={onOpen}
@@ -482,6 +550,30 @@ export function Dashboard({
           </>
         )}
       </main>
+
+      {importOpen && (
+        <div className='fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 p-4' role='dialog' aria-modal='true' aria-label='Impor dari luar'>
+          <div className='max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl dark:bg-stone-900'>
+            <div className='mb-1 flex items-start gap-3'>
+              <h2 className='flex-1 text-lg font-semibold text-stone-900 dark:text-amber-50'>Tambah tulisan atau file</h2>
+              <button onClick={() => setImportOpen(false)} aria-label='Tutup' className='rounded-lg p-1 text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800'><X className='h-5 w-5' /></button>
+            </div>
+            <p className='mb-4 text-sm leading-snug text-stone-500 dark:text-stone-400'>Tempel tulisan, atau pilih file teks, Markdown, atau HTML. Isi akan dirapikan agar nyaman dibaca.</p>
+            <label className='mb-1 block text-xs font-medium text-stone-500 dark:text-stone-400' htmlFor='import-title'>Judul catatan</label>
+            <input id='import-title' value={importTitle} onChange={(e) => setImportTitle(e.target.value)} placeholder='Judul (boleh kosong)' list='import-folder-options' className='mb-3 w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500 dark:border-stone-700 dark:bg-stone-800 dark:text-amber-50' />
+            <textarea id='import-body' value={importText} onChange={(e) => setImportText(e.target.value)} placeholder='Tempel tulisan di sini…' rows={8} className='mb-3 w-full resize-y rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500 dark:border-stone-700 dark:bg-stone-800 dark:text-amber-50' />
+            <label className='mb-1 block text-xs font-medium text-stone-500 dark:text-stone-400' htmlFor='import-folder'>Folder (opsional)</label>
+            <input id='import-folder' value={importFolder} onChange={(e) => setImportFolder(e.target.value)} placeholder='Nama folder' list='import-folder-options' className='mb-4 w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500 dark:border-stone-700 dark:bg-stone-800 dark:text-amber-50' />
+            <datalist id='import-folder-options'>{folders.map((f) => <option key={f} value={f} />)}</datalist>
+            <input ref={importTextRef} type='file' accept='.txt,.md,.markdown,.html,.htm,text/plain,text/markdown,text/html' className='hidden' onChange={handleTextFile} />
+            <div className='flex flex-wrap gap-2'>
+              <button onClick={() => importTextRef.current?.click()} className='inline-flex items-center gap-2 rounded-xl border border-stone-200 px-4 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:text-amber-100 dark:hover:bg-stone-800'><FileUp className='h-4 w-4' /> Pilih file</button>
+              <button onClick={() => setImportOpen(false)} className='flex-1 rounded-xl border border-stone-200 px-4 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:text-amber-100 dark:hover:bg-stone-800'>Batal</button>
+              <button onClick={() => void submitImportText()} disabled={!importText.trim() || importBusy} className='flex-1 rounded-xl bg-indigo-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-600 disabled:opacity-50'>{importBusy ? 'Menyimpan…' : 'Simpan catatan'}</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {ownerOpen && (
         <div className='fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 p-4' role='dialog' aria-modal='true' aria-label='Profil perangkat'>

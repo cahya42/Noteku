@@ -28,6 +28,7 @@ function safeNote(raw: Note): Note {
     finance: raw.finance
       ? {
           type: raw.finance.type === 'income' ? 'income' : 'expense',
+          title: String(raw.finance.title ?? ''),
           amount: Number(raw.finance.amount) || 0,
           category: String(raw.finance.category ?? ''),
           date: String(raw.finance.date ?? ''),
@@ -69,10 +70,15 @@ export default function App() {
     setOpenId(n.id)
   }
 
-  const handleQuickCreate = async (title: string, body: string, color: NoteColor, folder: string) => {
+  const handleQuickCreate = async (title: string, body: string, color: NoteColor, folder: string, pinned = false) => {
     const html = plainTextToHtml(body)
     await rememberFolder(folder)
-    await createNote({ title, content: html, contentHtml: html, color, folder: folder.trim() })
+    await createNote({ title, content: html, contentHtml: html, color, folder: folder.trim(), pinned })
+  }
+
+  const handleImportText = async (title: string, html: string, folder: string) => {
+    await rememberFolder(folder)
+    await createNote({ title, content: html, contentHtml: html, folder: folder.trim() })
   }
 
   const folders = useMemo(() => {
@@ -202,6 +208,7 @@ export default function App() {
       onRenameFolder={(from, to) => void handleRenameFolder(from, to)}
       onDeleteFolder={(name) => void handleDeleteFolder(name)}
       onImport={handleImport}
+      onImportText={handleImportText}
     />
   )
 }
