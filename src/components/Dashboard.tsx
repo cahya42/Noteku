@@ -402,8 +402,8 @@ export function Dashboard({
           <QuickComposer folders={folders} onCreate={onQuickCreate} />
         </div>
 
-        <div className='mb-4 flex flex-wrap items-center gap-2'>
-          <Folder className='h-4 w-4 text-stone-400' />
+        <div className='mb-6 flex flex-wrap items-center gap-2'>
+          <Folder className='h-4 w-4 shrink-0 text-stone-400' />
           {folderCounts.length === 0 ? (
             <span className='text-sm text-stone-500 dark:text-stone-400'>Belum ada folder.</span>
           ) : (
@@ -438,23 +438,20 @@ export function Dashboard({
           >
             <Plus className='h-3.5 w-3.5' /> Folder baru
           </button>
-        </div>
-
-        <div className='mb-6 flex flex-col gap-3 sm:flex-row'>
-          <div className='relative flex-1'>
+          <div className='relative min-w-40 flex-1'>
             <Search className='absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400' />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder='Cari catatan...'
-              className='w-full rounded-xl border border-stone-200 bg-white py-2.5 pl-10 pr-4 text-stone-900 outline-none focus:ring-2 focus:ring-indigo-500 dark:border-stone-700 dark:bg-stone-800 dark:text-amber-50'
+              className='w-full rounded-xl border border-stone-200 bg-white py-2 pl-10 pr-4 text-stone-900 outline-none focus:ring-2 focus:ring-indigo-500 dark:border-stone-700 dark:bg-stone-800 dark:text-amber-50'
             />
           </div>
           <div className='flex flex-wrap items-center gap-2'>
-            <Tag className='h-4 w-4 text-stone-400' />
+            <Tag className='h-4 w-4 shrink-0 text-stone-400' />
             <button
               onClick={() => setTagFilter(null)}
-              className={`rounded-xl px-3 py-2 text-sm ${tagFilter === null ? 'bg-indigo-500 text-white' : 'bg-white/80 text-stone-700 dark:bg-stone-800 dark:text-amber-100'}`}
+              className={`shrink-0 rounded-xl px-3 py-1.5 text-sm ${tagFilter === null ? 'bg-indigo-500 text-white' : 'bg-white/80 text-stone-700 dark:bg-stone-800 dark:text-amber-100'}`}
             >
               Semua
             </button>
@@ -462,7 +459,7 @@ export function Dashboard({
               <button
                 key={t}
                 onClick={() => setTagFilter(t === tagFilter ? null : t)}
-                className={`rounded-xl px-3 py-2 text-sm ${tagFilter === t ? 'bg-indigo-500 text-white' : 'bg-white/80 text-stone-700 dark:bg-stone-800 dark:text-amber-100'}`}
+                className={`shrink-0 rounded-xl px-3 py-1.5 text-sm ${tagFilter === t ? 'bg-indigo-500 text-white' : 'bg-white/80 text-stone-700 dark:bg-stone-800 dark:text-amber-100'}`}
               >
                 {t}
               </button>
