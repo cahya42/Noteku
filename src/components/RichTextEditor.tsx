@@ -14,10 +14,9 @@ import { fileToDataUrl } from '../lib/image'
 interface Props {
   content: any
   onChange: (json: any, html: string) => void
-  onInsertImage?: (dataUrl: string, name: string) => void
 }
 
-export function RichTextEditor({ content, onChange, onInsertImage }: Props) {
+export function RichTextEditor({ content, onChange }: Props) {
   const fileRef = useRef<HTMLInputElement>(null)
   const [imgBusy, setImgBusy] = useState(false)
   const [imgError, setImgError] = useState<string | null>(null)
@@ -61,7 +60,6 @@ export function RichTextEditor({ content, onChange, onInsertImage }: Props) {
       const dataUrl = await fileToDataUrl(file)
       editor.chain().focus().setImage({ src: dataUrl, alt: file.name || 'gambar' }).run()
       onChange(editor.getJSON(), editor.getHTML())
-      onInsertImage?.(dataUrl, file.name || 'gambar.jpg')
     } catch (e) {
       setImgError(e instanceof Error ? e.message : 'Gagal menyisipkan gambar.')
     } finally {

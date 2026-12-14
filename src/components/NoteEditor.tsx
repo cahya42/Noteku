@@ -46,7 +46,13 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave }: Props
   const [tags, setTags] = useState<string[]>(note.tags)
   const [color, setColor] = useState<NoteColor>(note.color)
   const [pinned, setPinned] = useState(note.pinned)
-  const [attachments, setAttachments] = useState<Attachment[]>(note.attachments ?? [])
+  const [attachments, setAttachments] = useState<Attachment[]>(() => {
+    const all = note.attachments ?? []
+    const docText = `${note.contentHtml ?? ''} ${JSON.stringify(note.content ?? '')}`
+    // Gambar sisipan dokumen lama tersimpan juga sebagai lampiran. Buang salinan
+    // yang datanya sudah ada di dokumen; lampiran lain (termasuk bukti bayar) tetap.
+    return all.filter((a) => !(a.kind !== 'payment' && a.dataUrl && docText.includes(a.dataUrl)))
+  })
   const [finance, setFinance] = useState<Finance | null>(() => {
     const f = note.finance ?? null
     return f ? { ...f, title: 'Keuangan' } : null
@@ -108,6 +114,7 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave }: Props
   }
 
   const isFinanceNote = Boolean(finance)
+  const proofCount = attachments.filter((a) => a.kind === 'payment').length
   const currentNote = buildNote()
 
   return (
@@ -143,7 +150,7 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave }: Props
           <button onClick={() => setTab('map')} className={`px-4 py-1.5 rounded-lg text-sm ${tab === 'map' ? 'bg-white dark:bg-slate-700 shadow' : ''}`}>Peta Alur</button>
           <button onClick={() => setTab('media')} className={`inline-flex items-center gap-1 px-4 py-1.5 rounded-lg text-sm ${tab === 'media' ? 'bg-white dark:bg-slate-700 shadow' : ''}`}>
             <Wallet className="w-4 h-4" /> Keuangan
-            {(attachments.length > 0 || finance) && <span className="rounded-full bg-indigo-500 px-1.5 text-[11px] text-white">{attachments.length + (finance ? 1 : 0)}</span>}
+            {(proofCount > 0 || finance) && <span className="rounded-full bg-indigo-500 px-1.5 text-[11px] text-white">{proofCount + (finance ? 1 : 0)}</span>}
           </button>
         </div>
         <div className="flex items-center gap-2">
@@ -214,12 +221,6 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave }: Props
               <RichTextEditor
                 content={content}
                 onChange={(json, html) => { setContent(json); setContentHtml(html) }}
-                onInsertImage={(dataUrl, name) =>
-                  setAttachments((prev) => [
-                    ...prev,
-                    { id: crypto.randomUUID(), name, kind: 'photo', dataUrl, mime: 'image/jpeg', size: dataUrl.length, createdAt: Date.now() },
-                  ])
-                }
               />
             ) : tab === 'map' ? (
               <MindMapCanvas mindmap={mindmap} onChange={setMindmap} />

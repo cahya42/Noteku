@@ -16,6 +16,8 @@ interface Props {
 }
 
 export function NoteMediaPanel({ attachments, finance, onAttachmentsChange, onFinanceChange }: Props) {
+  // Panel ini hanya untuk bukti bayar. Gambar sisipan dokumen bukan bukti bayar.
+  const proofs = attachments.filter((a) => a.kind === 'payment')
   const cameraRef = useRef<HTMLInputElement>(null)
   const galleryRef = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
@@ -201,8 +203,8 @@ export function NoteMediaPanel({ attachments, finance, onAttachmentsChange, onFi
           className='flex w-full items-center gap-2 text-left font-semibold text-stone-900 dark:text-amber-50'
         >
           <CreditCard className='h-5 w-5 text-indigo-500' /> Bukti bayar
-          {attachments.length > 0 && (
-            <span className='rounded-full bg-indigo-500 px-1.5 text-[11px] text-white'>{attachments.length}</span>
+          {proofs.length > 0 && (
+            <span className='rounded-full bg-indigo-500 px-1.5 text-[11px] text-white'>{proofs.length}</span>
           )}
           <ChevronDown className={`ml-auto h-4 w-4 text-stone-400 transition ${proofOpen ? 'rotate-180' : ''}`} />
         </button>
@@ -231,11 +233,11 @@ export function NoteMediaPanel({ attachments, finance, onAttachmentsChange, onFi
               </p>
             )}
 
-            {attachments.length === 0 ? (
+            {proofs.length === 0 ? (
               <p className='mt-4 text-sm text-stone-400'>Belum ada bukti bayar. Bukti bayar disimpan di perangkat ini dan ikut diekspor ke JSON.</p>
             ) : (
               <div className='mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3'>
-                {attachments.map((a) => (
+                {proofs.map((a) => (
                   <figure key={a.id} className='overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700'>
                     <img src={a.dataUrl} alt={a.name} className='h-32 w-full object-cover' />
                     <figcaption className='p-2'>

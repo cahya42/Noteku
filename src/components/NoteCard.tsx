@@ -77,7 +77,10 @@ export function NoteCard({
     setEditing(null)
   }
 
-  const thumb = note.attachments?.[0]?.dataUrl
+  const thumb = note.attachments?.find((a) => a.kind === 'payment')?.dataUrl ?? (() => {
+    const m = (note.contentHtml || '').match(/<img[^>]+src="([^"]+)"/i)
+    return m?.[1]?.startsWith('data:image') ? m[1] : undefined
+  })()
   const q = searchQuery.trim().toLowerCase()
   const snippet = (() => {
     const flat = rawText.replace(/\s+/g, ' ').trim()
@@ -90,6 +93,10 @@ export function NoteCard({
   })()
   const expense = note.finance?.type === 'expense'
   const financeTitle = 'Keuangan'
+  // Catatan keuangan selalu tampil dengan judul "Keuangan" di beranda.
+  const displayTitle = note.finance ? financeTitle : note.title || 'Tanpa judul'
+  const proofCount = (note.attachments ?? []).filter((a) => a.kind === 'payment').length
+  const docImages = (note.contentHtml || '').match(/<img[^>]+src=/gi)?.length ?? 0
   const isTile = layout === 'tiles'
   const isList = layout === 'list'
 
@@ -114,7 +121,7 @@ export function NoteCard({
     >
       <div className='flex items-start gap-1.5'>
         <h3 className={`min-w-0 flex-1 font-semibold text-stone-900 dark:text-amber-50 mb-1 ${isTile ? 'text-[11px] leading-tight line-clamp-3 break-words' : 'line-clamp-2'}`}>
-          {highlightText(note.title || 'Tanpa judul', searchQuery)}
+          {highlightText(displayTitle, searchQuery)}
         </h3>
         {note.pinned && !isTile && <Pin className='mt-1 h-4 w-4 shrink-0 fill-indigo-500 text-indigo-500' aria-label='Disematkan' />}
         {!isTile && (
@@ -274,9 +281,9 @@ export function NoteCard({
           <Folder className="h-3 w-3" />{highlightText(note.folder, searchQuery)}
         </span>
       )}
-      {(note.attachments?.length ?? 0) > 0 && (
+      {(proofCount > 0 || docImages > 0) && (
         <span className="mt-2 ml-1 inline-flex items-center gap-1 rounded-full bg-white/70 px-2 py-0.5 text-xs text-stone-600 dark:bg-stone-700 dark:text-stone-200">
-          <ImageIcon className="h-3 w-3" />{note.attachments.length} {note.finance ? 'bukti bayar' : 'lampiran gambar'}
+          <ImageIcon className="h-3 w-3" />{proofCount > 0 ? `${proofCount} bukti bayar` : `${docImages} gambar dokumen`}
         </span>
       )}
       {note.tags.length > 0 && !isTile && (
