@@ -106,7 +106,7 @@ export function NoteMediaPanel({ attachments, finance, onAttachmentsChange, onFi
     <div className='space-y-5'>
       <section className='rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-stone-800'>
         <h3 className='mb-1 flex items-center gap-2 font-semibold text-stone-900 dark:text-amber-50'>
-          <Wallet className='h-5 w-5 text-indigo-500' /> Catat Keuangan
+          <Wallet className='h-5 w-5 text-indigo-500' /> Keuangan
         </h3>
         <p className='mb-3 text-sm text-stone-500 dark:text-stone-400'>
           Isi nama transaksi, jumlah, dan kategori untuk pemasukan atau pengeluaran. Tambahkan bukti bayar di bawah, lalu jumlah, tanggal, dan toko akan terisi otomatis bila nota terbaca.

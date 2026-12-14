@@ -126,7 +126,7 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave }: Props
           <button onClick={() => setTab('doc')} className={`px-4 py-1.5 rounded-lg text-sm ${tab === 'doc' ? 'bg-white dark:bg-slate-700 shadow' : ''}`}>Dokumen</button>
           <button onClick={() => setTab('map')} className={`px-4 py-1.5 rounded-lg text-sm ${tab === 'map' ? 'bg-white dark:bg-slate-700 shadow' : ''}`}>Peta Alur</button>
           <button onClick={() => setTab('media')} className={`inline-flex items-center gap-1 px-4 py-1.5 rounded-lg text-sm ${tab === 'media' ? 'bg-white dark:bg-slate-700 shadow' : ''}`}>
-            <Wallet className="w-4 h-4" /> Catat Keuangan
+            <Wallet className="w-4 h-4" /> Keuangan
             {(attachments.length > 0 || finance) && <span className="rounded-full bg-indigo-500 px-1.5 text-[11px] text-white">{attachments.length + (finance ? 1 : 0)}</span>}
           </button>
         </div>
