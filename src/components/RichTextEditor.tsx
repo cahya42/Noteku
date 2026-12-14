@@ -6,7 +6,8 @@ import Placeholder from '@tiptap/extension-placeholder'
 import Image from '@tiptap/extension-image'
 import {
   Bold, Italic, Underline as UIcon, Strikethrough, List, ListOrdered, CheckSquare,
-  Quote, Code, Heading1, Heading2, Heading3, Undo, Redo, Image as ImageIcon, Mic, MicOff,
+  Quote, Code, Heading1, Heading2, Heading3,   Undo, Redo, Image as ImageIcon, Mic, MicOff, Trash2,
+
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { fileToDataUrl } from '../lib/image'
@@ -23,6 +24,10 @@ export function RichTextEditor({ content, onChange }: Props) {
   const [listening, setListening] = useState(false)
   const [speechError, setSpeechError] = useState<string | null>(null)
   const recognitionRef = useRef<any>(null)
+  // Rentang teks interim (sementara) yang sedang ditampilkan saat bicara.
+  // Teks interim berikutnya mengganti rentang ini di tempat yang sama,
+  // bukan menambah teks baru, supaya kata tidak terduplikasi.
+  const speechAnchorRef = useRef<{ from: number; to: number; text: string } | null>(null)
   const editor = useEditor({
     extensions: [
       StarterKit,
@@ -50,6 +55,15 @@ export function RichTextEditor({ content, onChange }: Props) {
     }
   }, [editor, content])
 
+  // Berhenti mendengarkan saat komponen dicopot (mis. pindah catatan).
+  useEffect(() => {
+    return () => {
+      try { recognitionRef.current?.stop() } catch { /* sudah berhenti */ }
+      recognitionRef.current = null
+      speechAnchorRef.current = null
+    }
+  }, [])
+
   if (!editor) return null
 
   const stopListening = () => {
@@ -67,20 +81,58 @@ export function RichTextEditor({ content, onChange }: Props) {
       return
     }
     setSpeechError(null)
+    speechAnchorRef.current = null
     try {
       const rec = new Ctor()
       rec.lang = 'id-ID'
       rec.continuous = true
       rec.interimResults = true
+      rec.maxAlternatives = 1
       rec.onresult = (event: any) => {
-        let text = ''
+        let finalText = ''
+        let interimText = ''
         for (let i = event.resultIndex; i < event.results.length; i++) {
-          text += event.results[i][0]?.transcript ?? ''
+          const result = event.results[i]
+          const transcript = result?.[0]?.transcript ?? ''
+          if (result?.isFinal) finalText += transcript
+          else interimText += transcript
         }
-        text = text.trim()
-        if (!text) return
-        editor.chain().focus().insertContent(text + ' ').run()
-        onChange(editor.getJSON(), editor.getHTML())
+        const finalPart = finalText.trim()
+        const interimPart = interimText.trim()
+        const finalStr = finalPart ? finalPart + ' ' : ''
+        const interimStr = interimPart ? interimPart + ' ' : ''
+        const toInsert = finalStr + interimStr
+        if (!toInsert && !speechAnchorRef.current) return
+        // Tentukan posisi sisip. Bila ada teks interim sebelumnya, hapus
+        // rentangnya dulu lalu sisipkan di posisi yang sama (posisi kursor
+        // saat bicara mulai). Rentang divalidasi terhadap isi dokumen:
+        // bila pengguna mengetik manual di tengah, rentang tidak lagi
+        // cocok dan kita pakai posisi pilihan (kursor) saat ini.
+        const anchor = speechAnchorRef.current
+        let from = editor.state.selection.from
+        let validAnchor = false
+        if (anchor && anchor.to <= editor.state.doc.content.size) {
+          try {
+            validAnchor = editor.state.doc.textBetween(anchor.from, anchor.to, '') === anchor.text
+          } catch {
+            validAnchor = false
+          }
+        }
+        const chain = editor.chain()
+        if (validAnchor && anchor) {
+          chain.deleteRange({ from: anchor.from, to: anchor.to })
+          from = anchor.from
+        }
+        if (toInsert) {
+          chain.insertContentAt(from, { type: 'text', text: toInsert })
+        }
+        const interimFrom = from + finalStr.length
+        speechAnchorRef.current = interimStr
+          ? { from: interimFrom, to: interimFrom + interimStr.length, text: interimStr }
+          : null
+        const cursorPos = interimStr ? interimFrom + interimStr.length : from + toInsert.length
+        chain.focus(cursorPos).run()
+        // onUpdate editor sudah memanggil onChange; tidak perlu panggil lagi.
       }
       rec.onerror = (event: any) => {
         setListening(false)
@@ -92,13 +144,24 @@ export function RichTextEditor({ content, onChange }: Props) {
           setSpeechError('Pengenalan suara berhenti: ' + String(event.error || 'tidak diketahui'))
         }
       }
-      rec.onend = () => setListening(false)
+      rec.onend = () => {
+        setListening(false)
+        // Teks interim terakhir tetap di dokumen; lupakan rentangnya
+        // supaya sesi berikutnya tidak menghapus teks tersebut.
+        speechAnchorRef.current = null
+      }
       recognitionRef.current = rec
       rec.start()
       setListening(true)
     } catch {
       setSpeechError('Tidak dapat memulai suara jadi teks.')
     }
+  }
+
+  const deleteSelectedImage = () => {
+    if (!editor.isActive('image')) return
+    editor.chain().focus().deleteSelection().run()
+    onChange(editor.getJSON(), editor.getHTML())
   }
 
   const insertImageFile = async (file: File) => {
@@ -139,6 +202,9 @@ export function RichTextEditor({ content, onChange }: Props) {
         <button className={btn(editor.isActive('taskList'))} onClick={() => editor.chain().focus().toggleTaskList().run()} title="Checklist"><CheckSquare className="w-4 h-4" /></button>
         <span className="w-px bg-slate-300 dark:bg-slate-600 mx-1" />
         <button className={btn(editor.isActive('image'))} onClick={() => fileRef.current?.click()} disabled={imgBusy} title="Sisipkan gambar" aria-label="Sisipkan gambar"><ImageIcon className="w-4 h-4" /></button>
+        {editor.isActive('image') && (
+          <button type='button' onClick={deleteSelectedImage} title="Hapus gambar yang dipilih" aria-label="Hapus gambar yang dipilih" className="p-2 rounded-lg text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"><Trash2 className="w-4 h-4" /></button>
+        )}
         <button className={btn(listening)} onClick={toggleListening} title={listening ? 'Berhenti mendengarkan' : 'Suara jadi teks'} aria-label="Suara jadi teks" aria-pressed={listening}>{listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}</button>
         <button className={btn(editor.isActive('blockquote'))} onClick={() => editor.chain().focus().toggleBlockquote().run()} title="Quote"><Quote className="w-4 h-4" /></button>
         <button className={btn(editor.isActive('codeBlock'))} onClick={() => editor.chain().focus().toggleCodeBlock().run()} title="Code"><Code className="w-4 h-4" /></button>
@@ -151,6 +217,11 @@ export function RichTextEditor({ content, onChange }: Props) {
       {listening && <p className="px-4 py-1 text-xs text-indigo-600" role="status">Mendengarkan… silakan bicara. Klik mikrofon lagi untuk berhenti.</p>}
       {speechError && <p className="px-4 py-1 text-xs text-red-600" role="alert">{speechError}</p>}
       {imgError && <p className="px-4 py-1 text-xs text-red-600" role="alert">{imgError}</p>}
+      {editor.isActive('image') && (
+        <p className="px-4 py-1 text-xs text-amber-700 dark:text-amber-300" role="status">
+          Gambar dipilih. Tekan Backspace/Delete di keyboard, atau klik tombol tempat sampah merah di toolbar untuk menghapusnya.
+        </p>
+      )}
       <div className="flex-1 overflow-auto p-4 prose dark:prose-invert max-w-none [&_img]:max-w-full [&_img]:h-auto [&_img]:rounded-xl">
         <EditorContent editor={editor} className="min-h-full outline-none" />
       </div>
