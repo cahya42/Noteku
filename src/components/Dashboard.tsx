@@ -499,7 +499,7 @@ export function Dashboard({
                 <h2 className='mb-3 text-xs font-semibold uppercase tracking-wide text-stone-500 dark:text-stone-400'>
                   Disematkan
                 </h2>
-                <div className={layout === 'tiles' ? 'columns-1 gap-4 sm:columns-2 lg:columns-3' : 'flex flex-col gap-2'}>
+                <div className={layout === 'tiles' ? 'grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6' : 'flex flex-col gap-2'}>
                   {pinned.map((n) => (
                     <NoteCard
                       key={n.id}
@@ -527,7 +527,7 @@ export function Dashboard({
                     Lainnya
                   </h2>
                 )}
-                <div className={layout === 'tiles' ? 'columns-1 gap-4 sm:columns-2 lg:columns-3' : 'flex flex-col gap-2'}>
+                <div className={layout === 'tiles' ? 'grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6' : 'flex flex-col gap-2'}>
                   {others.map((n) => (
                     <NoteCard
                       key={n.id}
