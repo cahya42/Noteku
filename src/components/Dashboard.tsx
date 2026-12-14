@@ -2,7 +2,7 @@ import { useState, useMemo, useRef, useEffect } from 'react'
 import {
   Plus, Search, Moon, Sun, MoreVertical, Upload, Download, FileText,
   AlertTriangle, Grid3x3, Folder, Tag, X, Smartphone,
-  LayoutGrid, Rows3, AlignJustify, ClipboardPaste, FileUp, Check,
+  LayoutGrid, Rows3, AlignJustify, ClipboardPaste, FileUp, Check, BarChart3,
 } from 'lucide-react'
 import { NoteCard } from './NoteCard'
 import { QuickComposer } from './QuickComposer'
@@ -40,6 +40,8 @@ export function Dashboard({
 }: Props) {
   const layout = useUIStore((s) => s.layout)
   const setLayout = useUIStore((s) => s.setLayout)
+  const [reportOpen, setReportOpen] = useState(false)
+  const [reportPeriod, setReportPeriod] = useState<'mingguan' | 'bulanan' | 'tahunan'>('bulanan')
   const [layoutOpen, setLayoutOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [importText, setImportText] = useState('')
@@ -145,6 +147,42 @@ export function Dashboard({
   }, [filtered])
 
   const money = (v: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(v)
+
+  const report = useMemo(() => {
+    const now = new Date()
+    const start = new Date(now)
+    let end: Date
+    let periodLabel = ''
+    const fmtDate = (d: Date) => d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })
+    if (reportPeriod === 'mingguan') {
+      const day = (now.getDay() + 6) % 7
+      start.setDate(now.getDate() - day)
+      start.setHours(0, 0, 0, 0)
+      end = new Date(start)
+      end.setDate(start.getDate() + 7)
+      periodLabel = `${fmtDate(start)} – ${fmtDate(new Date(end.getTime() - 86400000))}`
+    } else if (reportPeriod === 'bulanan') {
+      start.setDate(1)
+      start.setHours(0, 0, 0, 0)
+      end = new Date(start)
+      end.setMonth(start.getMonth() + 1)
+      periodLabel = start.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })
+    } else {
+      start.setMonth(0, 1)
+      start.setHours(0, 0, 0, 0)
+      end = new Date(start)
+      end.setFullYear(start.getFullYear() + 1)
+      periodLabel = String(start.getFullYear())
+    }
+    const items = notes
+      .filter((n) => n.finance && n.finance.date)
+      .map((n) => ({ note: n, date: new Date(`${n.finance!.date}T00:00:00`) }))
+      .filter(({ date }) => date >= start && date < end)
+      .sort((a, b) => b.date.getTime() - a.date.getTime())
+    const income = items.filter(({ note }) => note.finance!.type === 'income').reduce((s, { note }) => s + (note.finance!.amount || 0), 0)
+    const expense = items.filter(({ note }) => note.finance!.type === 'expense').reduce((s, { note }) => s + (note.finance!.amount || 0), 0)
+    return { items, income, expense, count: items.length, periodLabel }
+  }, [notes, reportPeriod])
 
   const handleAddFolder = () => {
     setNewFolderName('')
@@ -358,6 +396,11 @@ export function Dashboard({
                     <ClipboardPaste className='h-4 w-4 shrink-0' /> Tempel tulisan / pilih file
                   </button>
                   <div className='my-1 border-t border-stone-100 dark:border-stone-700' />
+                  <p className='px-3 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-stone-400'>Keuangan</p>
+                  <button onClick={() => { setMenuOpen(false); setReportOpen(true) }} className='flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-amber-50 dark:text-amber-100 dark:hover:bg-stone-700'>
+                    <BarChart3 className='h-4 w-4 shrink-0' /> Laporan keuangan
+                  </button>
+                  <div className='my-1 border-t border-stone-100 dark:border-stone-700' />
                   <p className='px-3 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-stone-400'>Cadangan</p>
                   <button
                     onClick={handleExportMd}
@@ -468,17 +511,7 @@ export function Dashboard({
         </div>
 
         {financeTotals.count > 0 && (
-          <div className='mb-4 flex flex-wrap gap-2 text-sm'>
-            <span className='rounded-xl bg-emerald-50 px-3 py-1.5 font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-200'>
-              Pemasukan {money(financeTotals.income)}
-            </span>
-            <span className='rounded-xl bg-red-50 px-3 py-1.5 font-medium text-red-700 dark:bg-red-950/40 dark:text-red-200'>
-              Pengeluaran {money(financeTotals.expense)}
-            </span>
-            <span className='rounded-xl bg-white/80 px-3 py-1.5 text-stone-600 dark:bg-stone-800 dark:text-amber-100'>
-              Saldo {money(financeTotals.income - financeTotals.expense)} · {financeTotals.count} catatan keuangan
-            </span>
-          </div>
+          <p className='mb-4 text-xs text-stone-500 dark:text-stone-400'>Saldo {money(financeTotals.income - financeTotals.expense)} · {financeTotals.count} catatan keuangan</p>
         )}
 
         {dragOverFolder !== null && (
@@ -647,6 +680,42 @@ export function Dashboard({
                 Tambah
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {reportOpen && (
+        <div className='fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 p-4' role='dialog' aria-modal='true' aria-label='Laporan keuangan'>
+          <div className='max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl dark:bg-stone-900'>
+            <div className='mb-1 flex items-start gap-3'>
+              <h2 className='flex-1 text-lg font-semibold text-stone-900 dark:text-amber-50'>Laporan keuangan</h2>
+              <button onClick={() => setReportOpen(false)} aria-label='Tutup' className='rounded-lg p-1 text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800'><X className='h-5 w-5' /></button>
+            </div>
+            <div className='mb-3 flex gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800'>
+              {([['mingguan', 'Mingguan'], ['bulanan', 'Bulanan'], ['tahunan', 'Tahunan']] as const).map(([v, l]) => (
+                <button key={v} onClick={() => setReportPeriod(v)} className={`flex-1 rounded-lg px-2 py-1.5 text-sm ${reportPeriod === v ? 'bg-white shadow dark:bg-slate-700' : 'text-stone-600 dark:text-amber-100'}`}>{l}</button>
+              ))}
+            </div>
+            <p className='mb-3 text-sm text-stone-500 dark:text-stone-400'>{report.periodLabel} · {report.count} catatan</p>
+            <div className='mb-4 space-y-1 text-sm'>
+              <div className='flex justify-between'><span>Pemasukan</span><span className='font-medium text-emerald-600'>{money(report.income)}</span></div>
+              <div className='flex justify-between'><span>Pengeluaran</span><span className='font-medium text-red-600'>{money(report.expense)}</span></div>
+              <div className='flex justify-between border-t border-stone-100 pt-1 font-semibold dark:border-stone-700'><span>Saldo</span><span>{money(report.income - report.expense)}</span></div>
+            </div>
+            {report.items.length === 0 ? (
+              <p className='text-sm text-stone-400'>Tidak ada catatan keuangan pada periode ini.</p>
+            ) : (
+              <ul className='space-y-2'>
+                {report.items.map(({ note }) => (
+                  <li key={note.id} className='flex items-center justify-between gap-2 text-sm'>
+                    <button onClick={() => { setReportOpen(false); onOpen(note.id) }} className='min-w-0 flex-1 truncate text-left text-stone-700 hover:underline dark:text-amber-100'>
+                      {note.finance!.date} · {note.finance!.category || (note.finance!.type === 'income' ? 'Pemasukan' : 'Pengeluaran')}{note.finance!.merchant ? ` · ${note.finance!.merchant}` : ''}
+                    </button>
+                    <span className={note.finance!.type === 'income' ? 'text-emerald-600' : 'text-red-600'}>{note.finance!.type === 'income' ? '+' : '−'}{money(note.finance!.amount || 0)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </div>
       )}

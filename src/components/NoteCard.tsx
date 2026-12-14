@@ -89,7 +89,7 @@ export function NoteCard({
     return `${start > 0 ? '…' : ''}${flat.slice(start, end)}${end < flat.length ? '…' : ''}`
   })()
   const expense = note.finance?.type === 'expense'
-  const financeTitle = (note.finance?.title ?? '').trim() || (expense ? 'Pengeluaran' : 'Pemasukan')
+  const financeTitle = 'Keuangan'
   const isTile = layout === 'tiles'
   const isList = layout === 'list'
 

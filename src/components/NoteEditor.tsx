@@ -39,7 +39,10 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave }: Props
   const [color, setColor] = useState<NoteColor>(note.color)
   const [pinned, setPinned] = useState(note.pinned)
   const [attachments, setAttachments] = useState<Attachment[]>(note.attachments ?? [])
-  const [finance, setFinance] = useState<Finance | null>(note.finance ?? null)
+  const [finance, setFinance] = useState<Finance | null>(() => {
+    const f = note.finance ?? null
+    return f ? { ...f, title: 'Keuangan' } : null
+  })
   const [tab, setTab] = useState<'doc' | 'map' | 'media'>('doc')
   const [presenting, setPresenting] = useState(false)
   const [tagInput, setTagInput] = useState('')
@@ -96,6 +99,7 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave }: Props
     setNewFolderName('')
   }
 
+  const isFinanceNote = Boolean(finance)
   const currentNote = buildNote()
 
   return (
@@ -105,12 +109,16 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave }: Props
           <button onClick={onBack} className="p-1.5 sm:p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0">
             <ArrowLeft className="w-5 h-5" />
           </button>
-          <input
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="Judul catatan"
-            className="flex-1 min-w-0 text-base sm:text-lg font-semibold bg-transparent outline-none"
-          />
+          {isFinanceNote ? (
+            <span className="flex-1 min-w-0 truncate text-base sm:text-lg font-semibold">Keuangan</span>
+          ) : (
+            <input
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Judul catatan"
+              className="flex-1 min-w-0 text-base sm:text-lg font-semibold bg-transparent outline-none"
+            />
+          )}
           <button onClick={() => setPinned(!pinned)} className={`p-1.5 sm:p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0 ${pinned ? 'text-indigo-500' : ''}`} title="Pin">
             <Pin className="w-5 h-5" />
           </button>
