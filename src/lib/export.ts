@@ -96,13 +96,23 @@ export function noteToMarkdown(note: Note): string {
     .replace(/<\/p>/gi, '\n')
     .replace(/<[^>]*>/g, '')
   md += text + '\n\n'
-  if (note.finance && note.finance.amount > 0) {
-    const label = note.finance.type === 'income' ? 'Pemasukan' : 'Pengeluaran'
-    md += `${label} — Keuangan: Rp${note.finance.amount.toLocaleString('id-ID')}`
-    if (note.finance.category) md += ` (${note.finance.category})`
-    if (note.finance.date) md += ` — ${note.finance.date}`
-    if (note.finance.merchant) md += ` — ${note.finance.merchant}`
-    md += '\n'
+  if (note.finance) {
+    const entries = Array.isArray(note.finance.entries) && note.finance.entries.length
+      ? note.finance.entries
+      : [note.finance]
+    const lines = entries.filter((e: any) => e.amount > 0 || e.note).map((e: any) => {
+      const label = e.type === 'income' ? 'Pemasukan' : 'Pengeluaran'
+      let line = `- ${label} — ${e.note || e.category || 'Keuangan'}: Rp${Number(e.amount || 0).toLocaleString('id-ID')}`
+      if (e.category && e.note) line += ` (${e.category})`
+      if (e.date) line += ` — ${e.date}`
+      if (e.merchant) line += ` — ${e.merchant}`
+      if (e.dueDate) line += e.paid ? ` — lunas ${e.dueDate}` : ` — jatuh tempo ${e.dueDate}`
+      return line
+    })
+    if (lines.length) md += lines.join('\n') + '\n'
+    const income = entries.filter((e: any) => e.type === 'income').reduce((s: number, e: any) => s + (Number(e.amount) || 0), 0)
+    const expense = entries.filter((e: any) => e.type !== 'income').reduce((s: number, e: any) => s + (Number(e.amount) || 0), 0)
+    if (entries.length > 1) md += `Saldo catatan ini: Rp${(income - expense).toLocaleString('id-ID')}\n`
   }
   const photos = (note.attachments ?? []).length
   if (photos) md += `Bukti bayar terlampir: ${photos} (lihat di Noteku)\n`

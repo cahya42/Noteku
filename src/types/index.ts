@@ -41,6 +41,22 @@ export interface Attachment {
 
 export type FinanceType = 'expense' | 'income'
 
+export interface FinanceEntry {
+  id: string
+  /** Keterangan transaksi, mis. "Beli obat" atau "Terima gaji". */
+  note: string
+  type: FinanceType
+  amount: number
+  category: string
+  /** yyyy-mm-dd */
+  date: string
+  merchant: string
+  /** yyyy-mm-dd, opsional untuk hutang/tagihan. */
+  dueDate?: string
+  paid?: boolean
+  attachmentId?: string
+}
+
 export interface Finance {
   type: FinanceType
   /** Nama transaksi, mis. "Beli obat", "Bayar hutang", "Terima gaji". */
@@ -50,6 +66,11 @@ export interface Finance {
   /** yyyy-mm-dd */
   date: string
   merchant: string
+  /** Jatuh tempo baris lama tunggal, opsional. */
+  dueDate?: string
+  paid?: boolean
+  /** Banyak baris transaksi dalam satu catatan \"Keuangan\". */
+  entries?: FinanceEntry[]
 }
 
 export interface Note {
@@ -64,6 +85,7 @@ export interface Note {
   pinned: boolean
   attachments: Attachment[]
   finance: Finance | null
+  archived?: boolean
   createdAt: number
   updatedAt: number
 }

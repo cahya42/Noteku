@@ -8,6 +8,7 @@ import { db, deleteFolder, renameFolder, saveFolder } from './lib/db'
 import { getOwner, setOwner as saveOwner } from './lib/owner'
 import type { ImportPayload } from './lib/export'
 import { plainTextToHtml } from './lib/text'
+import { getPinSalt, hasPin, setPin, verifyPin } from './lib/pin'
 
 const NoteEditor = lazy(() =>
   import('./components/NoteEditor').then((m) => ({ default: m.NoteEditor }))
@@ -33,8 +34,27 @@ function safeNote(raw: Note): Note {
           category: String(raw.finance.category ?? ''),
           date: String(raw.finance.date ?? ''),
           merchant: String(raw.finance.merchant ?? ''),
+          ...(raw.finance.dueDate ? { dueDate: String(raw.finance.dueDate) } : {}),
+          ...(raw.finance.paid !== undefined ? { paid: Boolean(raw.finance.paid) } : {}),
+          ...(Array.isArray((raw.finance as any).entries)
+            ? {
+                entries: ((raw.finance as any).entries as any[]).map((e: any, i: number) => ({
+                  id: String(e?.id ?? `impor-${i}`),
+                  note: String(e?.note ?? ''),
+                  type: e?.type === 'income' ? 'income' : 'expense',
+                  amount: Number(e?.amount) || 0,
+                  category: String(e?.category ?? ''),
+                  date: String(e?.date ?? ''),
+                  merchant: String(e?.merchant ?? ''),
+                  ...(e?.dueDate ? { dueDate: String(e.dueDate) } : {}),
+                  ...(e?.paid !== undefined ? { paid: Boolean(e.paid) } : {}),
+                  ...(e?.attachmentId ? { attachmentId: String(e.attachmentId) } : {}),
+                })),
+              }
+            : {}),
         }
       : null,
+    archived: Boolean((raw as any).archived),
     createdAt: Number(raw.createdAt) || Date.now(),
     updatedAt: Number(raw.updatedAt) || Date.now(),
   }
@@ -47,6 +67,18 @@ export default function App() {
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null)
   const [owner, setOwnerState] = useState<string>(() => getOwner())
   const dark = useUIStore((s) => s.dark)
+  const [locked, setLocked] = useState<boolean>(() => hasPin())
+  const [pinInput, setPinInput] = useState('')
+  const [pinError, setPinError] = useState<string | null>(null)
+  const [pinSetupOpen, setPinSetupOpen] = useState(false)
+  const [pinSetup, setPinSetup] = useState('')
+  const [pinConfirm, setPinConfirm] = useState('')
+  const [pinSetupError, setPinSetupError] = useState<string | null>(null)
+  const [pinChangeOpen, setPinChangeOpen] = useState(false)
+  const [pinOld, setPinOld] = useState('')
+  const [pinNext, setPinNext] = useState('')
+  const [pinNext2, setPinNext2] = useState('')
+  const [pinChangeError, setPinChangeError] = useState<string | null>(null)
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark)
@@ -93,6 +125,43 @@ export default function App() {
 
   const handlePin = async (id: string, pinned: boolean) => {
     await updateNote(id, { pinned })
+  }
+
+  const handleArchive = async (id: string, archived: boolean) => {
+    await updateNote(id, { archived })
+  }
+
+  const unlock = () => {
+    if (!verifyPin(pinInput)) {
+      setPinError('PIN salah. Coba lagi.')
+      return
+    }
+    setLocked(false)
+    setPinInput('')
+    setPinError(null)
+  }
+
+  const saveNewPin = () => {
+    if (pinSetup.length < 4) { setPinSetupError('PIN minimal 4 digit.'); return }
+    if (pinSetup !== pinConfirm) { setPinSetupError('PIN dan ulangan tidak sama.'); return }
+    setPin(pinSetup)
+    setPinSetup('')
+    setPinConfirm('')
+    setPinSetupError(null)
+    setPinSetupOpen(false)
+    setLocked(false)
+  }
+
+  const changePin = () => {
+    if (!verifyPin(pinOld)) { setPinChangeError('PIN lama salah.'); return }
+    if (pinNext.length < 4) { setPinChangeError('PIN baru minimal 4 digit.'); return }
+    if (pinNext !== pinNext2) { setPinChangeError('PIN baru dan ulangan tidak sama.'); return }
+    setPin(pinNext)
+    setPinOld('')
+    setPinNext('')
+    setPinNext2('')
+    setPinChangeError(null)
+    setPinChangeOpen(false)
   }
 
   const handleMoveNote = async (id: string, folder: string) => {
@@ -178,6 +247,22 @@ export default function App() {
     return `Gabung selesai. ${changed} catatan ditambah atau diubah, ${skipped} dilewati, ${deleted} terhapus dari file.`
   }
 
+  if (locked) {
+    return (
+      <div className='flex min-h-screen items-center justify-center bg-gradient-to-br from-amber-50 via-orange-50 to-yellow-50 p-4 dark:from-stone-900 dark:via-amber-950 dark:to-stone-900'>
+        <div className='w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl dark:bg-stone-900' role='dialog' aria-modal='true' aria-label='Kunci aplikasi'>
+          <h2 className='mb-1 text-lg font-semibold text-stone-900 dark:text-amber-50'>Noteku terkunci</h2>
+          <p className='mb-4 text-sm leading-snug text-stone-500 dark:text-stone-400'>Masukkan PIN untuk membuka catatan di perangkat ini. PIN lupa tidak dapat dipulihkan dari aplikasi, karena data tetap lokal.</p>
+          <label className='mb-1 block text-xs font-medium text-stone-500 dark:text-stone-400' htmlFor='unlock-pin'>PIN</label>
+          <input id='unlock-pin' type='password' inputMode='numeric' autoFocus value={pinInput} onChange={(e) => setPinInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') unlock() }} placeholder='PIN' className='mb-3 w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500 dark:border-stone-700 dark:bg-stone-800 dark:text-amber-50' />
+          {pinError && <p className='mb-3 text-sm text-red-600' role='alert'>{pinError}</p>}
+          <button onClick={unlock} disabled={!pinInput} className='w-full rounded-xl bg-indigo-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-600 disabled:opacity-50'>Buka aplikasi</button>
+          <p className='mt-3 text-center text-xs text-stone-400'>Salt tersimpan lokal: {getPinSalt()?.slice(0, 8) ?? ''}…</p>
+        </div>
+      </div>
+    )
+  }
+
   if (openNote) {
     return (
       <>
@@ -224,6 +309,11 @@ export default function App() {
       onQuickCreate={handleQuickCreate}
       onOpen={setOpenId}
       onPin={handlePin}
+      onArchive={handleArchive}
+      pinConfigured={hasPin()}
+      onOpenPinSetup={() => { setPinSetupOpen(true); setPinSetup(''); setPinConfirm(''); setPinSetupError(null) }}
+      onOpenPinChange={() => { setPinChangeOpen(true); setPinOld(''); setPinNext(''); setPinNext2(''); setPinChangeError(null) }}
+      onLockNow={() => { setLocked(true); setPinInput(''); setPinError(null) }}
       onDelete={handleDelete}
       onMoveNote={(id, folder) => void handleMoveNote(id, folder)}
       onAddFolder={(name) => void handleAddFolder(name)}
@@ -232,6 +322,41 @@ export default function App() {
       onImport={handleImport}
       onImportText={handleImportText}
     />
+    {pinSetupOpen && (
+      <div className='fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 p-4' role='dialog' aria-modal='true' aria-label='Buat PIN'>
+        <div className='w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl dark:bg-stone-800'>
+          <h2 className='text-lg font-semibold text-stone-900 dark:text-amber-50'>Buat PIN aplikasi</h2>
+          <p className='mt-2 text-sm leading-snug text-stone-500 dark:text-stone-400'>PIN minimal 4 digit. PIN disimpan sebagai hash dengan salt lokal. Lupa PIN tidak bisa dipulihkan.</p>
+          <label className='mb-1 mt-3 block text-xs font-medium text-stone-500 dark:text-stone-400' htmlFor='pin-baru'>PIN baru</label>
+          <input id='pin-baru' type='password' inputMode='numeric' autoFocus value={pinSetup} onChange={(e) => setPinSetup(e.target.value)} className='mb-3 w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500 dark:border-stone-700 dark:bg-stone-800 dark:text-amber-50' />
+          <label className='mb-1 block text-xs font-medium text-stone-500 dark:text-stone-400' htmlFor='pin-ulang'>Ulangi PIN</label>
+          <input id='pin-ulang' type='password' inputMode='numeric' value={pinConfirm} onChange={(e) => setPinConfirm(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') saveNewPin() }} className='mb-3 w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500 dark:border-stone-700 dark:bg-stone-800 dark:text-amber-50' />
+          {pinSetupError && <p className='mb-3 text-sm text-red-600' role='alert'>{pinSetupError}</p>}
+          <div className='flex gap-2'>
+            <button onClick={() => setPinSetupOpen(false)} className='flex-1 rounded-xl border border-stone-200 px-4 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:text-amber-100 dark:hover:bg-stone-800'>Batal</button>
+            <button onClick={saveNewPin} disabled={!pinSetup} className='flex-1 rounded-xl bg-indigo-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-600 disabled:opacity-50'>Simpan PIN</button>
+          </div>
+        </div>
+      </div>
+    )}
+    {pinChangeOpen && (
+      <div className='fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 p-4' role='dialog' aria-modal='true' aria-label='Ganti PIN'>
+        <div className='w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl dark:bg-stone-800'>
+          <h2 className='text-lg font-semibold text-stone-900 dark:text-amber-50'>Ganti PIN</h2>
+          <label className='mb-1 mt-3 block text-xs font-medium text-stone-500 dark:text-stone-400' htmlFor='pin-lama'>PIN lama</label>
+          <input id='pin-lama' type='password' inputMode='numeric' autoFocus value={pinOld} onChange={(e) => setPinOld(e.target.value)} className='mb-3 w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500 dark:border-stone-700 dark:bg-stone-800 dark:text-amber-50' />
+          <label className='mb-1 block text-xs font-medium text-stone-500 dark:text-stone-400' htmlFor='pin-next'>PIN baru</label>
+          <input id='pin-next' type='password' inputMode='numeric' value={pinNext} onChange={(e) => setPinNext(e.target.value)} className='mb-3 w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500 dark:border-stone-700 dark:bg-stone-800 dark:text-amber-50' />
+          <label className='mb-1 block text-xs font-medium text-stone-500 dark:text-stone-400' htmlFor='pin-next2'>Ulangi PIN baru</label>
+          <input id='pin-next2' type='password' inputMode='numeric' value={pinNext2} onChange={(e) => setPinNext2(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') changePin() }} className='mb-3 w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500 dark:border-stone-700 dark:bg-stone-800 dark:text-amber-50' />
+          {pinChangeError && <p className='mb-3 text-sm text-red-600' role='alert'>{pinChangeError}</p>}
+          <div className='flex gap-2'>
+            <button onClick={() => setPinChangeOpen(false)} className='flex-1 rounded-xl border border-stone-200 px-4 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:text-amber-100 dark:hover:bg-stone-800'>Batal</button>
+            <button onClick={changePin} disabled={!pinOld || !pinNext} className='flex-1 rounded-xl bg-indigo-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-600 disabled:opacity-50'>Ganti PIN</button>
+          </div>
+        </div>
+      </div>
+    )}
     {pendingDeleteId && (
       <div className='fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 p-4' role='dialog' aria-modal='true' aria-label='Hapus catatan'>
         <div className='w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl dark:bg-stone-800'>

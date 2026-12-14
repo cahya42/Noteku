@@ -5,7 +5,7 @@ import ReactFlow, {
 } from 'reactflow'
 import 'reactflow/dist/style.css'
 import './reactflow.css'
-import { Plus, Trash2 } from 'lucide-react'
+import { Plus, Trash2, ImageDown } from 'lucide-react'
 import type { MindMap } from '../types'
 
 interface Props {
@@ -154,6 +154,28 @@ export function MindMapCanvas({ mindmap, onChange }: Props) {
     // state already updated via onNodesChange; effect syncs.
   }
 
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const [imgError, setImgError] = useState<string | null>(null)
+  const [imgBusy, setImgBusy] = useState(false)
+  const downloadPng = async () => {
+    const el = wrapRef.current
+    if (!el) return
+    setImgBusy(true)
+    setImgError(null)
+    try {
+      const { toPng } = await import('html-to-image')
+      const dataUrl = await toPng(el, { pixelRatio: 2, cacheBust: true })
+      const a = document.createElement('a')
+      a.href = dataUrl
+      a.download = 'peta-alur.png'
+      a.click()
+    } catch {
+      setImgError('Gagal membuat gambar PNG. Coba lagi.')
+    } finally {
+      setImgBusy(false)
+    }
+  }
+
   return (
     <div className="flex flex-col h-full">
       <div className="flex flex-wrap items-center gap-2 p-2 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50">
@@ -175,6 +197,9 @@ export function MindMapCanvas({ mindmap, onChange }: Props) {
         </div>
         <button onClick={addNode} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-500 text-white text-sm">
           <Plus className="w-4 h-4" /> Tambah Node
+        </button>
+        <button onClick={() => void downloadPng()} disabled={imgBusy} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 text-stone-700 text-sm hover:bg-slate-200 disabled:opacity-50 dark:bg-slate-700 dark:text-stone-100 dark:hover:bg-slate-600">
+          <ImageDown className="w-4 h-4" /> {imgBusy ? 'Membuat gambar…' : 'Unduh gambar'}
         </button>
         {selected && (
           <>
@@ -203,7 +228,8 @@ export function MindMapCanvas({ mindmap, onChange }: Props) {
           {linkFrom ? 'Klik titik kedua di node lain untuk menghubungkan. Klik titik yang sama untuk membatalkan.' : 'Klik node untuk edit. Klik titik node, lalu klik titik node lain untuk menghubungkan.'}
         </span>
       </div>
-      <div className="flex-1">
+      {imgError && <p className="px-3 py-1 text-xs text-red-600" role="alert">{imgError}</p>}
+      <div className="flex-1" ref={wrapRef}>
         <ReactFlow
           edges={edges}
           onNodesChange={onNodesChange}

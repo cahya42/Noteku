@@ -58,6 +58,29 @@ export class NotesDB extends Dexie {
         if (note.finance && typeof note.finance.title !== 'string') note.finance.title = ''
       })
     })
+    this.version(7).stores({
+      notes: 'id, title, pinned, updatedAt, folder, archived, *tags',
+      tombstones: 'id, deletedAt',
+      folders: 'name, createdAt',
+    }).upgrade(async (tx) => {
+      await tx.table('notes').toCollection().modify((note: Note) => {
+        const f = note.finance as any
+        if (f && !Array.isArray(f.entries)) {
+          f.entries = [{
+            id: crypto.randomUUID(),
+            note: typeof f.title === 'string' && f.title !== 'Keuangan' ? f.title : '',
+            type: f.type === 'income' ? 'income' : 'expense',
+            amount: Number(f.amount) || 0,
+            category: f.category ?? '',
+            date: f.date ?? '',
+            merchant: f.merchant ?? '',
+            ...(f.dueDate ? { dueDate: f.dueDate } : {}),
+            ...(f.paid !== undefined ? { paid: f.paid } : {}),
+          }]
+        }
+        if (typeof (note as any).archived !== 'boolean') (note as any).archived = false
+      })
+    })
   }
 }
 

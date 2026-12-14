@@ -14,6 +14,9 @@ const PresentationMode = lazy(() =>
 const NoteMediaPanel = lazy(() =>
   import('./NoteMediaPanel').then((m) => ({ default: m.NoteMediaPanel }))
 )
+const MindMapList = lazy(() =>
+  import('./MindMapList').then((m) => ({ default: m.MindMapList }))
+)
 
 interface Props {
   note: Note
@@ -57,7 +60,8 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave }: Props
     const f = note.finance ?? null
     return f ? { ...f, title: 'Keuangan' } : null
   })
-  const [tab, setTab] = useState<'doc' | 'map' | 'media'>(() => initialTabFor(note))
+  const [tab, setTab] = useState<'doc' | 'map' | 'maplist' | 'media'>(() => initialTabFor(note))
+  const [mapView, setMapView] = useState<'canvas' | 'list'>('canvas')
   const [presenting, setPresenting] = useState(false)
   const [tagInput, setTagInput] = useState('')
   const [newFolderOpen, setNewFolderOpen] = useState(false)
@@ -223,7 +227,19 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave }: Props
                 onChange={(json, html) => { setContent(json); setContentHtml(html) }}
               />
             ) : tab === 'map' ? (
-              <MindMapCanvas mindmap={mindmap} onChange={setMindmap} />
+              <div className="flex h-full flex-col">
+                <div className="flex items-center gap-1 border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-900/50">
+                  <button onClick={() => setMapView('canvas')} className={`rounded-lg px-3 py-1.5 text-sm ${mapView === 'canvas' ? 'bg-white shadow dark:bg-slate-700' : ''}`}>Peta gambar</button>
+                  <button onClick={() => setMapView('list')} className={`rounded-lg px-3 py-1.5 text-sm ${mapView === 'list' ? 'bg-white shadow dark:bg-slate-700' : ''}`}>Daftar dokumen</button>
+                </div>
+                <div className="min-h-0 flex-1">
+                  {mapView === 'canvas' ? (
+                    <MindMapCanvas mindmap={mindmap} onChange={setMindmap} />
+                  ) : (
+                    <MindMapList mindmap={mindmap} title={isFinanceNote ? 'Keuangan' : title || 'Peta alur sebagai daftar'} />
+                  )}
+                </div>
+              </div>
             ) : (
               <div className="h-full overflow-y-auto p-4">
                 <NoteMediaPanel

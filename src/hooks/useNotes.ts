@@ -31,6 +31,7 @@ export function useNotes() {
       pinned: partial?.pinned ?? false,
       attachments: partial?.attachments ?? [],
       finance: partial?.finance ?? null,
+      archived: partial?.archived ?? false,
       createdAt: now,
       updatedAt: now,
     }
@@ -53,5 +54,9 @@ export function useNotes() {
     await refresh()
   }, [refresh])
 
-  return { notes, loading, refresh, createNote, updateNote, removeNote }
+  const archiveNote = useCallback(async (id: string, archived: boolean) => {
+    await updateNote(id, { archived })
+  }, [updateNote])
+
+  return { notes, loading, refresh, createNote, updateNote, removeNote, archiveNote }
 }

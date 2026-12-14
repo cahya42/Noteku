@@ -2,7 +2,7 @@ import { useState, useMemo, useRef, useEffect } from 'react'
 import {
   Plus, Search, Moon, Sun, MoreVertical, Upload, Download, FileText,
   AlertTriangle, Grid3x3, Folder, Tag, X, Smartphone,
-  LayoutGrid, Rows3, AlignJustify, ClipboardPaste, FileUp, Check, BarChart3,
+  LayoutGrid, Rows3, AlignJustify, ClipboardPaste, FileUp, Check, BarChart3, Bell, Lock, KeyRound, Archive,
 } from 'lucide-react'
 import { NoteCard } from './NoteCard'
 import { QuickComposer } from './QuickComposer'
@@ -15,6 +15,9 @@ import { getInstallState, promptInstall, subscribeInstall } from '../lib/pwaInst
 import { importedTextToNote } from '../lib/importText'
 import type { NoteLayout } from '../store/useStore'
 import type { InstallState } from '../lib/pwaInstall'
+import { financeEntries, financeDueItems } from './NoteMediaPanel'
+
+export type NoteSort = 'updated' | 'created' | 'title' | 'amount-desc' | 'amount-asc' | 'due'
 
 interface Props {
   notes: Note[]
@@ -25,6 +28,11 @@ interface Props {
   onQuickCreate: (title: string, body: string, color: NoteColor, folder: string, pinned: boolean) => Promise<void>
   onOpen: (id: string) => void
   onPin: (id: string, pinned: boolean) => void
+  onArchive: (id: string, archived: boolean) => void
+  pinConfigured: boolean
+  onOpenPinSetup: () => void
+  onOpenPinChange: () => void
+  onLockNow: () => void
   onDelete: (id: string) => void
   onMoveNote: (id: string, folder: string) => void
   onAddFolder: (name: string) => void
@@ -35,7 +43,7 @@ interface Props {
 }
 
 export function Dashboard({
-  notes, folders, owner, onSetOwner, onCreate, onQuickCreate, onOpen, onPin, onDelete, onMoveNote, onAddFolder,
+  notes, folders, owner, onSetOwner, onCreate, onQuickCreate, onOpen, onPin, onArchive, pinConfigured, onOpenPinSetup, onOpenPinChange, onLockNow, onDelete, onMoveNote, onAddFolder,
   onRenameFolder, onDeleteFolder, onImport, onImportText,
 }: Props) {
   const layout = useUIStore((s) => s.layout)
@@ -52,6 +60,8 @@ export function Dashboard({
   const [query, setQuery] = useState('')
   const [tagFilter, setTagFilter] = useState<string | null>(null)
   const [folderFilter, setFolderFilter] = useState<string | null>(null)
+  const [showArchived, setShowArchived] = useState(false)
+  const [sort, setSort] = useState<NoteSort>('updated')
   const [menuOpen, setMenuOpen] = useState(false)
   const [ownerOpen, setOwnerOpen] = useState(false)
   const [ownerDraft, setOwnerDraft] = useState(owner)
@@ -95,7 +105,7 @@ export function Dashboard({
   }, [notes, folders])
 
   const filtered = useMemo(() => {
-    let list = notes
+    let list = showArchived ? notes : notes.filter((n) => !n.archived)
     if (query.trim()) {
       const q = query.toLowerCase()
       const plain = (html: string) => html.replace(/<[^>]*>/g, ' ')
@@ -107,13 +117,34 @@ export function Dashboard({
         (n.finance?.title ?? '').toLowerCase().includes(q) ||
         (n.finance?.category ?? '').toLowerCase().includes(q) ||
         (n.finance?.merchant ?? '').toLowerCase().includes(q) ||
+        financeEntries(n.finance).some((e) =>
+          e.note.toLowerCase().includes(q) || e.category.toLowerCase().includes(q) || e.merchant.toLowerCase().includes(q) ||
+          String(e.amount).includes(q.replace(/[^0-9]/g, ''))
+        ) ||
         (n.finance && String(n.finance.amount).includes(q.replace(/[^0-9]/g, '')))
       )
     }
     if (tagFilter) list = list.filter((n) => n.tags.includes(tagFilter))
     if (folderFilter) list = list.filter((n) => (n.folder ?? '').trim() === folderFilter)
-    return [...list].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.updatedAt - a.updatedAt)
-  }, [notes, query, tagFilter, folderFilter])
+    const amountOf = (n: Note) => financeEntries(n.finance).reduce((s, e) => s + (e.type === 'income' ? (e.amount || 0) : -(e.amount || 0)), 0)
+    const dueOf = (n: Note) => {
+      const d = financeDueItems(n.finance)[0]?.entry.dueDate
+      return d ? new Date(`${d}T00:00:00`).getTime() : Number.MAX_SAFE_INTEGER
+    }
+    const sorted = [...list].sort((a, b) => {
+      const pinDiff = (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0)
+      if (pinDiff !== 0) return pinDiff
+      switch (sort) {
+        case 'created': return b.createdAt - a.createdAt
+        case 'title': return (a.title || 'Tanpa judul').localeCompare(b.title || 'Tanpa judul')
+        case 'amount-desc': return Math.abs(amountOf(b)) - Math.abs(amountOf(a)) || b.updatedAt - a.updatedAt
+        case 'amount-asc': return Math.abs(amountOf(a)) - Math.abs(amountOf(b)) || b.updatedAt - a.updatedAt
+        case 'due': return dueOf(a) - dueOf(b) || b.updatedAt - a.updatedAt
+        default: return b.updatedAt - a.updatedAt
+      }
+    })
+    return sorted
+  }, [notes, query, tagFilter, folderFilter, showArchived, sort])
 
   const pinned = filtered.filter((n) => n.pinned)
   const others = filtered.filter((n) => !n.pinned)
@@ -139,12 +170,16 @@ export function Dashboard({
     let income = 0
     let expense = 0
     filtered.forEach((n) => {
-      if (!n.finance) return
-      if (n.finance.type === 'income') income += n.finance.amount || 0
-      else expense += n.finance.amount || 0
+      financeEntries(n.finance).forEach((e) => {
+        if (e.type === 'income') income += e.amount || 0
+        else expense += e.amount || 0
+      })
     })
     return { income, expense, count: filtered.filter((n) => n.finance).length }
   }, [filtered])
+
+  const archivedCount = notes.filter((n) => n.archived).length
+  const dueSoonNotes = useMemo(() => notes.filter((n) => !n.archived && financeDueItems(n.finance).length > 0), [notes])
 
   const money = (v: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(v)
 
@@ -174,13 +209,13 @@ export function Dashboard({
       end.setFullYear(start.getFullYear() + 1)
       periodLabel = String(start.getFullYear())
     }
-    const items = notes
-      .filter((n) => n.finance && n.finance.date)
-      .map((n) => ({ note: n, date: new Date(`${n.finance!.date}T00:00:00`) }))
-      .filter(({ date }) => date >= start && date < end)
+    const items = notes.flatMap((n) => financeEntries(n.finance)
+      .filter((e) => e.date)
+      .map((e) => ({ note: n, entry: e, date: new Date(`${e.date}T00:00:00`) }))
+      .filter(({ date }) => date >= start && date < end))
       .sort((a, b) => b.date.getTime() - a.date.getTime())
-    const income = items.filter(({ note }) => note.finance!.type === 'income').reduce((s, { note }) => s + (note.finance!.amount || 0), 0)
-    const expense = items.filter(({ note }) => note.finance!.type === 'expense').reduce((s, { note }) => s + (note.finance!.amount || 0), 0)
+    const income = items.filter(({ entry }) => entry.type === 'income').reduce((s, { entry }) => s + (entry.amount || 0), 0)
+    const expense = items.filter(({ entry }) => entry.type === 'expense').reduce((s, { entry }) => s + (entry.amount || 0), 0)
     return { items, income, expense, count: items.length, periodLabel }
   }, [notes, reportPeriod])
 
@@ -401,6 +436,22 @@ export function Dashboard({
                     <BarChart3 className='h-4 w-4 shrink-0' /> Laporan keuangan
                   </button>
                   <div className='my-1 border-t border-stone-100 dark:border-stone-700' />
+                  <p className='px-3 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-stone-400'>Keamanan</p>
+                  {pinConfigured ? (
+                    <>
+                      <button onClick={() => { setMenuOpen(false); onOpenPinChange() }} className='flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-amber-50 dark:text-amber-100 dark:hover:bg-stone-700'>
+                        <KeyRound className='h-4 w-4 shrink-0' /> Ganti PIN aplikasi
+                      </button>
+                      <button onClick={() => { setMenuOpen(false); onLockNow() }} className='flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-amber-50 dark:text-amber-100 dark:hover:bg-stone-700'>
+                        <Lock className='h-4 w-4 shrink-0' /> Kunci sekarang
+                      </button>
+                    </>
+                  ) : (
+                    <button onClick={() => { setMenuOpen(false); onOpenPinSetup() }} className='flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-amber-50 dark:text-amber-100 dark:hover:bg-stone-700'>
+                      <Lock className='h-4 w-4 shrink-0' /> Buat PIN aplikasi
+                    </button>
+                  )}
+                  <div className='my-1 border-t border-stone-100 dark:border-stone-700' />
                   <p className='px-3 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-stone-400'>Cadangan</p>
                   <button
                     onClick={handleExportMd}
@@ -510,6 +561,32 @@ export function Dashboard({
           </div>
         </div>
 
+        {dueSoonNotes.length > 0 && (
+          <div className='mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100' role='status'>
+            <Bell className='h-4 w-4 shrink-0' />
+            <span className='flex-1'>Jatuh tempo dalam 7 hari / sudah lewat: {dueSoonNotes.map((n) => { const d = financeDueItems(n.finance)[0]; return `${d?.entry.note || d?.entry.merchant || 'Keuangan'} (${d?.entry.dueDate})` }).join(', ')}</span>
+            <button onClick={() => { setSort('due'); setShowArchived(false) }} className='rounded-lg bg-white/70 px-2.5 py-1 text-xs font-medium hover:bg-white dark:bg-stone-800'>Urutkan jatuh tempo</button>
+          </div>
+        )}
+
+        <div className='mb-4 flex flex-wrap items-center gap-2'>
+          <label className='inline-flex items-center gap-1.5 text-sm text-stone-600 dark:text-amber-100'>
+            <Archive className='h-4 w-4 text-stone-400' /> Urutan
+            <select value={sort} onChange={(e) => setSort(e.target.value as NoteSort)} aria-label='Urutan catatan' className='rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500 dark:border-stone-700 dark:bg-stone-800 dark:text-amber-50'>
+              <option value='updated'>Terakhir diubah</option>
+              <option value='created'>Terbaru dibuat</option>
+              <option value='title'>Judul A-Z</option>
+              <option value='amount-desc'>Jumlah terbesar</option>
+              <option value='amount-asc'>Jumlah terkecil</option>
+              <option value='due'>Jatuh tempo terdekat</option>
+            </select>
+          </label>
+          <button onClick={() => setShowArchived((v) => !v)} aria-pressed={showArchived} className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm ${showArchived ? 'bg-stone-700 text-white dark:bg-amber-100 dark:text-stone-900' : 'bg-white/80 text-stone-700 dark:bg-stone-800 dark:text-amber-100'}`}>
+            <Archive className='h-4 w-4' /> {showArchived ? 'Sembunyikan arsip' : `Tampilkan arsip${archivedCount ? ` (${archivedCount})` : ''}`}
+          </button>
+          <span className='text-xs text-stone-400'>Arsip tetap tersimpan dan dapat dikembalikan dari kartu.</span>
+        </div>
+
         {financeTotals.count > 0 && (
           <p className='mb-4 text-xs text-stone-500 dark:text-stone-400'>Saldo {money(financeTotals.income - financeTotals.expense)} · {financeTotals.count} catatan keuangan</p>
         )}
@@ -526,9 +603,9 @@ export function Dashboard({
             <p className='mt-1 text-sm'>
               {notes.length === 0 ? 'Tulis di kotak Buat catatan di atas.' : 'Coba kata kunci atau label lain.'}
             </p>
-            {(tagFilter || folderFilter) && (
+            {(tagFilter || folderFilter || showArchived) && (
               <button
-                onClick={() => { setTagFilter(null); setFolderFilter(null) }}
+                onClick={() => { setTagFilter(null); setFolderFilter(null); setShowArchived(false) }}
                 className='mt-3 text-sm font-medium text-indigo-600 hover:underline'
               >
                 Hapus filter
@@ -552,6 +629,7 @@ export function Dashboard({
                       searchQuery={query}
                       onOpen={onOpen}
                       onPin={onPin}
+                      onArchive={onArchive}
                       onDelete={onDelete}
                       onMove={onMoveNote}
                       onAddFolder={onAddFolder}
@@ -580,6 +658,7 @@ export function Dashboard({
                       searchQuery={query}
                       onOpen={onOpen}
                       onPin={onPin}
+                      onArchive={onArchive}
                       onDelete={onDelete}
                       onMove={onMoveNote}
                       onAddFolder={onAddFolder}
@@ -706,12 +785,12 @@ export function Dashboard({
               <p className='text-sm text-stone-400'>Tidak ada catatan keuangan pada periode ini.</p>
             ) : (
               <ul className='space-y-2'>
-                {report.items.map(({ note }) => (
-                  <li key={note.id} className='flex items-center justify-between gap-2 text-sm'>
+                {report.items.map(({ note, entry }, i) => (
+                  <li key={`${note.id}-${entry.id}-${i}`} className='flex items-center justify-between gap-2 text-sm'>
                     <button onClick={() => { setReportOpen(false); onOpen(note.id) }} className='min-w-0 flex-1 truncate text-left text-stone-700 hover:underline dark:text-amber-100'>
-                      {note.finance!.date} · {note.finance!.category || (note.finance!.type === 'income' ? 'Pemasukan' : 'Pengeluaran')}{note.finance!.merchant ? ` · ${note.finance!.merchant}` : ''}
+                      {entry.date} · {entry.note || entry.category || (entry.type === 'income' ? 'Pemasukan' : 'Pengeluaran')}{entry.merchant ? ` · ${entry.merchant}` : ''}{entry.dueDate ? ` · tempo ${entry.dueDate}` : ''}
                     </button>
-                    <span className={note.finance!.type === 'income' ? 'text-emerald-600' : 'text-red-600'}>{note.finance!.type === 'income' ? '+' : '−'}{money(note.finance!.amount || 0)}</span>
+                    <span className={entry.type === 'income' ? 'text-emerald-600' : 'text-red-600'}>{entry.type === 'income' ? '+' : '−'}{money(entry.amount || 0)}</span>
                   </li>
                 ))}
               </ul>
