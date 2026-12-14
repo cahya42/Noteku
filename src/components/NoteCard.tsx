@@ -1,4 +1,5 @@
 import { useState, type DragEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { Pin, Trash2, Tag, Folder, MoreVertical, Check, Plus, Pencil, X, Image as ImageIcon, Wallet } from 'lucide-react'
 import type { Note, NoteColor } from '../types'
 import { highlightText } from './Highlight'
@@ -135,7 +136,7 @@ export function NoteCard({
       )}
 
 
-      {menuOpen && (
+      {menuOpen && createPortal(
         <div onClick={(e) => e.stopPropagation()}>
           <div className='fixed inset-0 z-30' onClick={() => setMenuOpen(false)} />
           <div className='fixed left-1/2 top-20 z-40 w-60 max-w-[calc(100vw-2rem)] -translate-x-1/2 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 text-left shadow-xl dark:border-slate-700 dark:bg-stone-800'>
@@ -259,7 +260,7 @@ export function NoteCard({
             </form>
           </div>
         </div>
-      )}
+      , document.body)}
 
       <p className={`text-stone-700 dark:text-amber-100/80 whitespace-pre-wrap break-words ${isTile ? 'text-[11px] leading-snug line-clamp-3' : 'text-sm'} ${layout === 'compact' ? 'line-clamp-2' : isList ? 'line-clamp-3' : isTile ? '' : 'line-clamp-4'}`}>
         {snippet ? highlightText(snippet, searchQuery) : 'Catatan kosong'}
@@ -289,7 +290,7 @@ export function NoteCard({
         {isTile && (
           <button
             onClick={(e) => { e.stopPropagation(); setMenuOpen((open) => !open) }}
-            className='rounded-lg border border-stone-300/70 bg-white/80 p-1.5 shadow-sm dark:border-slate-600 dark:bg-stone-900/60'
+            className='rounded-lg border border-stone-300/70 bg-white/80 p-1.5 shadow-sm dark:border-slate-600 dark:bg-stone-900/60 inline-flex min-h-9 min-w-9 items-center justify-center'
             title='Menu catatan'
             aria-label='Menu catatan'
             aria-expanded={menuOpen}
@@ -299,7 +300,7 @@ export function NoteCard({
         )}
         <button
           onClick={(e) => { e.stopPropagation(); onPin(note.id, !note.pinned) }}
-          className={`${isTile ? 'rounded-lg border border-stone-300/70 bg-white/80 p-1.5 shadow-sm dark:border-slate-600 dark:bg-stone-900/60' : 'p-1.5'} rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 ${note.pinned ? 'bg-indigo-100 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-200' : ''}`}
+          className={`${isTile ? 'rounded-lg border border-stone-300/70 bg-white/80 p-1.5 shadow-sm dark:border-slate-600 dark:bg-stone-900/60 inline-flex min-h-9 min-w-9 items-center justify-center' : 'p-1.5'} rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 ${note.pinned ? 'bg-indigo-100 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-200' : ''}`}
           title={note.pinned ? 'Lepas sematan' : 'Sematkan'}
           aria-label={note.pinned ? 'Lepas sematan' : 'Sematkan catatan'}
           aria-pressed={note.pinned}
@@ -308,7 +309,7 @@ export function NoteCard({
         </button>
         <button
           onClick={(e) => { e.stopPropagation(); onDelete(note.id) }}
-          className={`${isTile ? 'rounded-lg border border-stone-300/70 bg-white/80 p-1.5 shadow-sm dark:border-slate-600 dark:bg-stone-900/60' : 'p-1.5'} rounded-lg hover:bg-red-200 dark:hover:bg-red-900/40 text-red-600`}
+          className={`${isTile ? 'rounded-lg border border-stone-300/70 bg-white/80 p-1.5 shadow-sm dark:border-slate-600 dark:bg-stone-900/60 inline-flex min-h-9 min-w-9 items-center justify-center' : 'p-1.5'} rounded-lg hover:bg-red-200 dark:hover:bg-red-900/40 text-red-600`}
           title="Hapus"
         >
           <Trash2 className={isTile ? 'w-3.5 h-3.5' : 'w-4 h-4'} />
