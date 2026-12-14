@@ -106,7 +106,11 @@ export function NoteCard({
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
       onClick={() => onOpen(note.id)}
-      className={`group relative ${isTile ? 'flex h-full flex-col break-inside-avoid p-2' : 'mb-2'} cursor-pointer rounded-2xl border border-slate-200/70 dark:border-slate-700/70 ${isList ? 'p-3' : isTile ? '' : 'p-4'} shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition ${colorMap[note.color]} ${dragging ? 'opacity-50' : ''}`}
+      className={`group relative ${
+        isTile ? 'flex h-full w-full min-w-0 flex-col overflow-hidden break-inside-avoid p-2' : 'mb-2'
+      } ${isTile ? '' : 'min-w-0'} cursor-pointer rounded-2xl border border-slate-200/70 dark:border-slate-700/70 ${
+        isList ? 'p-3' : isTile ? '' : 'p-4'
+      } shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition ${colorMap[note.color]} ${dragging ? 'opacity-50' : ''}`}
     >
       <div className='flex items-start gap-1.5'>
         <h3 className={`min-w-0 flex-1 font-semibold text-stone-900 dark:text-amber-50 mb-1 ${isTile ? 'text-[11px] leading-tight line-clamp-3 break-words' : 'line-clamp-2'}`}>
@@ -284,13 +288,13 @@ export function NoteCard({
           ))}
         </div>
       )}
-      <div className={isTile ? 'mt-auto flex justify-end gap-0.5 pt-1' : 'absolute bottom-2 right-3 flex gap-1 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100'}
+      <div className={isTile ? 'mt-auto grid shrink-0 grid-cols-[repeat(3,minmax(0,1fr))] gap-1 pt-1.5' : 'absolute bottom-2 right-3 flex gap-1 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100'}
         aria-label={note.pinned ? 'Lepas sematan' : 'Sematkan catatan'}
       >
         {isTile && (
           <button
             onClick={(e) => { e.stopPropagation(); setMenuOpen((open) => !open) }}
-            className='rounded-lg border border-stone-300/70 bg-white/80 p-1.5 shadow-sm dark:border-slate-600 dark:bg-stone-900/60 inline-flex min-h-9 min-w-9 items-center justify-center'
+            className='rounded-lg border border-stone-300/70 bg-white/80 p-1.5 shadow-sm dark:border-slate-600 dark:bg-stone-900/60 inline-flex w-full min-w-0 items-center justify-center'
             title='Menu catatan'
             aria-label='Menu catatan'
             aria-expanded={menuOpen}
@@ -300,7 +304,7 @@ export function NoteCard({
         )}
         <button
           onClick={(e) => { e.stopPropagation(); onPin(note.id, !note.pinned) }}
-          className={`${isTile ? 'rounded-lg border border-stone-300/70 bg-white/80 p-1.5 shadow-sm dark:border-slate-600 dark:bg-stone-900/60 inline-flex min-h-9 min-w-9 items-center justify-center' : 'p-1.5'} rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 ${note.pinned ? 'bg-indigo-100 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-200' : ''}`}
+          className={`${isTile ? 'rounded-lg border border-stone-300/70 bg-white/80 p-1.5 shadow-sm dark:border-slate-600 dark:bg-stone-900/60 inline-flex w-full min-w-0 items-center justify-center' : 'p-1.5'} rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 ${note.pinned ? 'bg-indigo-100 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-200' : ''}`}
           title={note.pinned ? 'Lepas sematan' : 'Sematkan'}
           aria-label={note.pinned ? 'Lepas sematan' : 'Sematkan catatan'}
           aria-pressed={note.pinned}
@@ -309,7 +313,7 @@ export function NoteCard({
         </button>
         <button
           onClick={(e) => { e.stopPropagation(); onDelete(note.id) }}
-          className={`${isTile ? 'rounded-lg border border-stone-300/70 bg-white/80 p-1.5 shadow-sm dark:border-slate-600 dark:bg-stone-900/60 inline-flex min-h-9 min-w-9 items-center justify-center' : 'p-1.5'} rounded-lg hover:bg-red-200 dark:hover:bg-red-900/40 text-red-600`}
+          className={`${isTile ? 'rounded-lg border border-stone-300/70 bg-white/80 p-1.5 shadow-sm dark:border-slate-600 dark:bg-stone-900/60 inline-flex w-full min-w-0 items-center justify-center' : 'p-1.5'} rounded-lg hover:bg-red-200 dark:hover:bg-red-900/40 text-red-600`}
           title="Hapus"
         >
           <Trash2 className={isTile ? 'w-3.5 h-3.5' : 'w-4 h-4'} />
