@@ -1,7 +1,7 @@
 import { useCallback, useState, useRef, useEffect } from 'react'
 import ReactFlow, {
-  addEdge, Background, Controls, MiniMap,
-  useNodesState, useEdgesState, type Connection, type Node,
+  addEdge, Background, Controls, MiniMap, Handle, Position,
+  useNodesState, useEdgesState, type Connection, type Node, type NodeProps,
 } from 'reactflow'
 import 'reactflow/dist/style.css'
 import './reactflow.css'
@@ -15,15 +15,43 @@ interface Props {
 
 const colorOptions = ['#6366f1', '#ef4444', '#f59e0b', '#10b981', '#06b6d4', '#8b5cf6', '#ec4899', '#64748b']
 
+type LinkPick = { nodeId: string; handleId: string }
+
+function LinkNode({ data, selected }: NodeProps) {
+  return (
+    <>
+      <Handle
+        type="source"
+        position={Position.Right}
+        id="out"
+        onClick={(e) => { e.stopPropagation(); data.__onHandleClick?.('out') }}
+        isConnectable
+        className={data.__linkFrom ? '!bg-indigo-200 ring-2 ring-indigo-500 ring-offset-1' : ''}
+      />
+      <Handle
+        type="target"
+        position={Position.Left}
+        id="in"
+        onClick={(e) => { e.stopPropagation(); data.__onHandleClick?.('in') }}
+        isConnectable
+        className={data.__linkFrom && data.__linkFrom.nodeId !== data.id ? '!bg-emerald-300 ring-2 ring-emerald-500 ring-offset-1' : ''}
+      />
+      <div className={selected ? 'outline outline-2 outline-indigo-400 outline-offset-2 rounded-xl' : ''}>{data.label}</div>
+    </>
+  )
+}
+
+const nodeTypes = { linkNode: LinkNode }
+
 export function MindMapCanvas({ mindmap, onChange }: Props) {
   const [nodes, setNodes, onNodesChange] = useNodesState(
     (mindmap.nodes || []).map((n) => ({
       id: n.id,
-      type: 'default',
+      type: 'linkNode',
       position: n.position,
       data: { label: n.data.label },
       style: { background: n.data.color || '#6366f1', color: '#fff', border: 'none', borderRadius: 12, padding: 8 },
-    }))
+    })),
   )
   const [edges, setEdges, onEdgesChange] = useEdgesState(
     (mindmap.edges || []).map((e) => ({ id: e.id, source: e.source, target: e.target, label: e.label, animated: e.animated }))
@@ -35,6 +63,32 @@ export function MindMapCanvas({ mindmap, onChange }: Props) {
   useEffect(() => { edgesRef.current = edges }, [edges])
   const [label, setLabel] = useState('')
   const [color, setColor] = useState(colorOptions[0])
+  const [linkFrom, setLinkFrom] = useState<LinkPick | null>(null)
+  const linkFromRef = useRef<LinkPick | null>(null)
+  linkFromRef.current = linkFrom
+
+  const handleClick = useCallback((nodeId: string, handleId: string) => {
+    const cur = linkFromRef.current
+    if (!cur) {
+      setLinkFrom({ nodeId, handleId })
+      return
+    }
+    if (cur.nodeId === nodeId) {
+      setLinkFrom(null)
+      return
+    }
+    const edge: Connection = cur.handleId === 'in'
+      ? { source: nodeId, target: cur.nodeId, sourceHandle: handleId === 'in' ? 'out' : handleId, targetHandle: cur.handleId }
+      : { source: cur.nodeId, target: nodeId, sourceHandle: cur.handleId, targetHandle: handleId }
+    setEdges((eds) => addEdge({ ...edge, animated: true }, eds))
+    setLinkFrom(null)
+  }, [setEdges])
+
+  const withLinkData = useCallback((ns: Node[]) => ns.map((n) => ({
+    ...n,
+    data: { ...n.data, __onHandleClick: (h: string) => handleClick(n.id, h), __linkFrom: linkFrom },
+    type: 'linkNode',
+  })), [handleClick, linkFrom])
 
   // Propagate internal React Flow state to parent without calling setState during render.
   useEffect(() => {
@@ -63,6 +117,7 @@ export function MindMapCanvas({ mindmap, onChange }: Props) {
     const id = crypto.randomUUID()
     const newNode: Node = {
       id,
+      type: 'linkNode',
       position: { x: 200 + Math.random() * 200, y: 200 + Math.random() * 200 },
       data: { label: label || 'Node baru' },
       style: { background: color, color: '#fff', border: 'none', borderRadius: 12, padding: 8 },
@@ -93,7 +148,7 @@ export function MindMapCanvas({ mindmap, onChange }: Props) {
     setColor(String((node.style as any)?.background ?? colorOptions[0]))
   }
 
-  const onPaneClick = () => setSelected(null)
+  const onPaneClick = () => { setSelected(null); setLinkFrom(null) }
 
   const onNodeDragStop = () => {
     // state already updated via onNodesChange; effect syncs.
@@ -144,11 +199,12 @@ export function MindMapCanvas({ mindmap, onChange }: Props) {
             </button>
           </>
         )}
-        <span className="text-xs text-slate-500 ml-auto">Klik node untuk edit. Seret untuk hubungkan.</span>
+        <span className="ml-auto text-xs text-slate-500">
+          {linkFrom ? 'Klik titik kedua di node lain untuk menghubungkan. Klik titik yang sama untuk membatalkan.' : 'Klik node untuk edit. Klik titik node, lalu klik titik node lain untuk menghubungkan.'}
+        </span>
       </div>
       <div className="flex-1">
         <ReactFlow
-          nodes={nodes}
           edges={edges}
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}
@@ -156,6 +212,8 @@ export function MindMapCanvas({ mindmap, onChange }: Props) {
           onNodeClick={onNodeClick}
           onPaneClick={onPaneClick}
           onNodeDragStop={onNodeDragStop}
+          nodes={withLinkData(nodes)}
+          nodeTypes={nodeTypes}
           fitView
         >
           <Background />
