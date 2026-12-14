@@ -1,7 +1,7 @@
-import { useState, useMemo, useRef } from 'react'
+import { useState, useMemo, useRef, useEffect } from 'react'
 import {
   Plus, Search, Moon, Sun, MoreVertical, Upload, Download, FileText,
-  AlertTriangle, Grid3x3, Folder, Tag, X,
+  AlertTriangle, Grid3x3, Folder, Tag, X, Smartphone,
 } from 'lucide-react'
 import { NoteCard } from './NoteCard'
 import { QuickComposer } from './QuickComposer'
@@ -10,6 +10,8 @@ import type { ImportPayload } from '../lib/export'
 import { useUIStore } from '../store/useStore'
 import { exportJSON, readImportFile, noteToMarkdown } from '../lib/export'
 import { sameOwner } from '../lib/owner'
+import { getInstallState, promptInstall, subscribeInstall } from '../lib/pwaInstall'
+import type { InstallState } from '../lib/pwaInstall'
 
 interface Props {
   notes: Note[]
@@ -43,9 +45,24 @@ export function Dashboard({
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [dragOverFolder, setDragOverFolder] = useState<string | null>(null)
+  const [installState, setInstallState] = useState<InstallState>(() => getInstallState())
+  const [installHintOpen, setInstallHintOpen] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const dark = useUIStore((s) => s.dark)
   const toggleDark = useUIStore((s) => s.toggleDark)
+
+  useEffect(() => subscribeInstall(setInstallState), [])
+
+  const handleInstallClick = async () => {
+    if (installState.canInstall) {
+      const outcome = await promptInstall()
+      if (outcome === 'dismissed') {
+        setNotice('Pemasangan dibatalkan. Anda bisa pasang nanti dari tombol ini.')
+      }
+      return
+    }
+    setInstallHintOpen((open) => !open)
+  }
 
   const allTags = useMemo(() => {
     const set = new Set<string>()
@@ -193,6 +210,37 @@ export function Dashboard({
             {owner || 'Profil perangkat'}
           </button>
           <div className='min-w-0 flex-1' />
+
+          {!installState.isInstalled && (
+            <div className='relative shrink-0'>
+              <button
+                onClick={() => void handleInstallClick()}
+                title={installState.canInstall ? 'Pasang Noteku di layar utama' : 'Petunjuk pasang Noteku'}
+                aria-label='Pasang aplikasi'
+                aria-expanded={installHintOpen}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 sm:px-2.5 sm:text-sm ${installState.canInstall ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200' : 'text-stone-600 dark:text-amber-100'}`}
+              >
+                <Smartphone className='h-4 w-4 shrink-0' />
+                <span className='hidden sm:inline'>Pasang aplikasi</span>
+              </button>
+              {installHintOpen && !installState.canInstall && (
+                <div className='absolute right-0 top-full z-30 mt-1 w-64 rounded-xl border border-slate-200 bg-white p-3 text-sm leading-snug shadow-xl dark:border-slate-700 dark:bg-stone-800 dark:text-amber-50' role='dialog' aria-label='Petunjuk pasang aplikasi'>
+                  {installState.isIos ? (
+                    <p>
+                      Di iPhone atau iPad, buka menu <strong>Bagikan</strong> di Safari, lalu pilih <strong>Tambah ke Layar Utama</strong>.
+                    </p>
+                  ) : (
+                    <p>
+                      Buka menu browser, lalu pilih <strong>Pasang aplikasi</strong> atau <strong>Tambahkan ke layar utama</strong>. Tunggu beberapa saat bila tombol ini belum aktif setelah aplikasi pertama dimuat.
+                    </p>
+                  )}
+                  <button onClick={() => setInstallHintOpen(false)} className='mt-2 text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-300'>
+                    Tutup petunjuk
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
 
           <button
             onClick={toggleDark}

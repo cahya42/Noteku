@@ -1,14 +1,17 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, lazy, Suspense } from 'react'
 import { useNotes } from './hooks/useNotes'
 import { useFolders } from './hooks/useFolders'
 import { Dashboard } from './components/Dashboard'
-import { NoteEditor } from './components/NoteEditor'
 import { useUIStore } from './store/useStore'
 import type { Note, NoteColor } from './types'
 import { db, deleteFolder, renameFolder, saveFolder } from './lib/db'
 import { getOwner, setOwner as saveOwner } from './lib/owner'
 import type { ImportPayload } from './lib/export'
 import { plainTextToHtml } from './lib/text'
+
+const NoteEditor = lazy(() =>
+  import('./components/NoteEditor').then((m) => ({ default: m.NoteEditor }))
+)
 
 function safeNote(raw: Note): Note {
   return {
@@ -164,14 +167,22 @@ export default function App() {
 
   if (openNote) {
     return (
-      <NoteEditor
-        key={openNote.id}
-        note={openNote}
-        folders={folders}
-        onAddFolder={(name) => void handleAddFolder(name)}
-        onBack={() => setOpenId(null)}
-        onSave={handleSave}
-      />
+      <Suspense
+        fallback={
+          <div className='flex min-h-screen items-center justify-center bg-amber-50 text-sm text-stone-600 dark:bg-stone-900 dark:text-amber-100'>
+            Memuat editor…
+          </div>
+        }
+      >
+        <NoteEditor
+          key={openNote.id}
+          note={openNote}
+          folders={folders}
+          onAddFolder={(name) => void handleAddFolder(name)}
+          onBack={() => setOpenId(null)}
+          onSave={handleSave}
+        />
+      </Suspense>
     )
   }
 

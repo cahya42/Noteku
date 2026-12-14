@@ -1,0 +1,8 @@
+/* React Flow overrides, loaded only with the mind map tab. */
+.react-flow__node {
+  border-radius: 12px;
+}
+.react-flow__handle {
+  width: 10px;
+  height: 10px;
+}

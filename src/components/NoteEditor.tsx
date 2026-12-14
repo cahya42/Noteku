@@ -1,10 +1,19 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react'
 import { ArrowLeft, Pin, Tag, Palette, Presentation, Folder, Plus, Wallet } from 'lucide-react'
-import { RichTextEditor } from './RichTextEditor'
-import { MindMapCanvas } from './MindMapCanvas'
-import { PresentationMode } from './PresentationMode'
-import { NoteMediaPanel } from './NoteMediaPanel'
 import type { Attachment, Finance, Note, NoteColor } from '../types'
+
+const RichTextEditor = lazy(() =>
+  import('./RichTextEditor').then((m) => ({ default: m.RichTextEditor }))
+)
+const MindMapCanvas = lazy(() =>
+  import('./MindMapCanvas').then((m) => ({ default: m.MindMapCanvas }))
+)
+const PresentationMode = lazy(() =>
+  import('./PresentationMode').then((m) => ({ default: m.PresentationMode }))
+)
+const NoteMediaPanel = lazy(() =>
+  import('./NoteMediaPanel').then((m) => ({ default: m.NoteMediaPanel }))
+)
 
 interface Props {
   note: Note
@@ -167,28 +176,38 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave }: Props
 
       <div className="flex-1 max-w-6xl mx-auto w-full px-4 py-4">
         <div className="h-[calc(100vh-220px)] rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 overflow-hidden">
-          {tab === 'doc' ? (
-            <RichTextEditor
-              content={content}
-              onChange={(json, html) => { setContent(json); setContentHtml(html) }}
-            />
-          ) : tab === 'map' ? (
-            <MindMapCanvas mindmap={mindmap} onChange={setMindmap} />
-          ) : (
-            <div className="h-full overflow-y-auto p-4">
-              <NoteMediaPanel
-                attachments={attachments}
-                finance={finance}
-                onAttachmentsChange={setAttachments}
-                onFinanceChange={setFinance}
+          <Suspense
+            fallback={
+              <div className="flex h-full items-center justify-center text-sm text-stone-500 dark:text-stone-300">
+                Memuat…
+              </div>
+            }
+          >
+            {tab === 'doc' ? (
+              <RichTextEditor
+                content={content}
+                onChange={(json, html) => { setContent(json); setContentHtml(html) }}
               />
-            </div>
-          )}
+            ) : tab === 'map' ? (
+              <MindMapCanvas mindmap={mindmap} onChange={setMindmap} />
+            ) : (
+              <div className="h-full overflow-y-auto p-4">
+                <NoteMediaPanel
+                  attachments={attachments}
+                  finance={finance}
+                  onAttachmentsChange={setAttachments}
+                  onFinanceChange={setFinance}
+                />
+              </div>
+            )}
+          </Suspense>
         </div>
       </div>
 
       {presenting && (
-        <PresentationMode note={currentNote} onClose={() => setPresenting(false)} />
+        <Suspense fallback={null}>
+          <PresentationMode note={currentNote} onClose={() => setPresenting(false)} />
+        </Suspense>
       )}
     </div>
   )

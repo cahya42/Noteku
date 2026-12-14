@@ -4,6 +4,7 @@ import ReactFlow, {
   useNodesState, useEdgesState, type Connection, type Node,
 } from 'reactflow'
 import 'reactflow/dist/style.css'
+import './reactflow.css'
 import { Plus, Trash2 } from 'lucide-react'
 import type { MindMap } from '../types'
 
