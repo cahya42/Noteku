@@ -29,6 +29,14 @@ const colorHex: Record<NoteColor, string> = {
   teal: '#2dd4bf', blue: '#60a5fa', purple: '#a78bfa', pink: '#f472b6', gray: '#9ca3af',
 }
 
+const initialTabFor = (n: Note): 'doc' | 'map' | 'media' => {
+  if (n.finance) return 'media'
+  const hasMap = (n.mindmap?.nodes?.length ?? 0) > 0
+  const text = (n.contentHtml || '').replace(/<[^>]*>/g, ' ').trim()
+  if (hasMap && !text) return 'map'
+  return 'doc'
+}
+
 export function NoteEditor({ note, folders, onAddFolder, onBack, onSave }: Props) {
   const [title, setTitle] = useState(note.title)
   const [content, setContent] = useState(note.content)
@@ -43,7 +51,7 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave }: Props
     const f = note.finance ?? null
     return f ? { ...f, title: 'Keuangan' } : null
   })
-  const [tab, setTab] = useState<'doc' | 'map' | 'media'>('doc')
+  const [tab, setTab] = useState<'doc' | 'map' | 'media'>(() => initialTabFor(note))
   const [presenting, setPresenting] = useState(false)
   const [tagInput, setTagInput] = useState('')
   const [newFolderOpen, setNewFolderOpen] = useState(false)
@@ -206,6 +214,12 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave }: Props
               <RichTextEditor
                 content={content}
                 onChange={(json, html) => { setContent(json); setContentHtml(html) }}
+                onInsertImage={(dataUrl, name) =>
+                  setAttachments((prev) => [
+                    ...prev,
+                    { id: crypto.randomUUID(), name, kind: 'photo', dataUrl, mime: 'image/jpeg', size: dataUrl.length, createdAt: Date.now() },
+                  ])
+                }
               />
             ) : tab === 'map' ? (
               <MindMapCanvas mindmap={mindmap} onChange={setMindmap} />

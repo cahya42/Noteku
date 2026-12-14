@@ -5,7 +5,7 @@ const MAX_DIM = 1600
 const JPEG_QUALITY = 0.82
 
 export async function fileToAttachment(file: File, kind: AttachmentKind): Promise<Attachment> {
-  const dataUrl = await compressImage(file)
+  const dataUrl = await fileToDataUrl(file)
   return {
     id: newId(),
     name: file.name || 'foto.jpg',
@@ -15,6 +15,10 @@ export async function fileToAttachment(file: File, kind: AttachmentKind): Promis
     size: dataUrl.length,
     createdAt: Date.now(),
   }
+}
+
+export async function fileToDataUrl(file: File): Promise<string> {
+  return compressImage(file)
 }
 
 async function compressImage(file: File): Promise<string> {

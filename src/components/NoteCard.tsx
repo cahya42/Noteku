@@ -276,7 +276,7 @@ export function NoteCard({
       )}
       {(note.attachments?.length ?? 0) > 0 && (
         <span className="mt-2 ml-1 inline-flex items-center gap-1 rounded-full bg-white/70 px-2 py-0.5 text-xs text-stone-600 dark:bg-stone-700 dark:text-stone-200">
-          <ImageIcon className="h-3 w-3" />{note.attachments.length} bukti bayar
+          <ImageIcon className="h-3 w-3" />{note.attachments.length} {note.finance ? 'bukti bayar' : 'lampiran gambar'}
         </span>
       )}
       {note.tags.length > 0 && !isTile && (
