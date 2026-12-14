@@ -44,6 +44,7 @@ export default function App() {
   const { notes, refresh, createNote, updateNote, removeNote } = useNotes()
   const { folders: storedFolders, addFolder, refresh: refreshFolders } = useFolders()
   const [openId, setOpenId] = useState<string | null>(null)
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null)
   const [owner, setOwnerState] = useState<string>(() => getOwner())
   const dark = useUIStore((s) => s.dark)
 
@@ -116,7 +117,13 @@ export default function App() {
   }
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Hapus catatan ini?')) return
+    setPendingDeleteId(id)
+  }
+
+  const confirmDeleteNote = async () => {
+    const id = pendingDeleteId
+    setPendingDeleteId(null)
+    if (!id) return
     await removeNote(id)
     if (openId === id) setOpenId(null)
   }
@@ -173,6 +180,7 @@ export default function App() {
 
   if (openNote) {
     return (
+      <>
       <Suspense
         fallback={
           <div className='flex min-h-screen items-center justify-center bg-amber-50 text-sm text-stone-600 dark:bg-stone-900 dark:text-amber-100'>
@@ -189,10 +197,24 @@ export default function App() {
           onSave={handleSave}
         />
       </Suspense>
+      {pendingDeleteId && (
+        <div className='fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 p-4' role='dialog' aria-modal='true' aria-label='Hapus catatan'>
+          <div className='w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl dark:bg-stone-800'>
+            <h2 className='text-lg font-semibold text-stone-900 dark:text-amber-50'>Hapus catatan ini?</h2>
+            <p className='mt-2 text-sm leading-snug text-stone-500 dark:text-stone-400'>Catatan yang dihapus tidak bisa kembali.</p>
+            <div className='mt-4 flex gap-2'>
+              <button onClick={() => setPendingDeleteId(null)} className='flex-1 rounded-xl border border-stone-200 px-4 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:text-amber-100 dark:hover:bg-stone-800'>Batal</button>
+              <button onClick={() => void confirmDeleteNote()} className='flex-1 rounded-xl bg-red-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-red-600'>Hapus</button>
+            </div>
+          </div>
+        </div>
+      )}
+      </>
     )
   }
 
   return (
+    <>
     <Dashboard
       notes={notes}
       folders={folders}
@@ -210,5 +232,18 @@ export default function App() {
       onImport={handleImport}
       onImportText={handleImportText}
     />
+    {pendingDeleteId && (
+      <div className='fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 p-4' role='dialog' aria-modal='true' aria-label='Hapus catatan'>
+        <div className='w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl dark:bg-stone-800'>
+          <h2 className='text-lg font-semibold text-stone-900 dark:text-amber-50'>Hapus catatan ini?</h2>
+          <p className='mt-2 text-sm leading-snug text-stone-500 dark:text-stone-400'>Catatan yang dihapus tidak bisa kembali.</p>
+          <div className='mt-4 flex gap-2'>
+            <button onClick={() => setPendingDeleteId(null)} className='flex-1 rounded-xl border border-stone-200 px-4 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:text-amber-100 dark:hover:bg-stone-800'>Batal</button>
+            <button onClick={() => void confirmDeleteNote()} className='flex-1 rounded-xl bg-red-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-red-600'>Hapus</button>
+          </div>
+        </div>
+      </div>
+    )}
+    </>
   )
 }

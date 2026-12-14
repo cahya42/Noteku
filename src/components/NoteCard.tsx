@@ -294,7 +294,7 @@ export function NoteCard({
         {isTile && (
           <button
             onClick={(e) => { e.stopPropagation(); setMenuOpen((open) => !open) }}
-            className='rounded-lg border border-stone-300/70 bg-white/80 p-1.5 shadow-sm dark:border-slate-600 dark:bg-stone-900/60 inline-flex w-full min-w-0 items-center justify-center'
+            className='inline-flex w-full min-w-0 items-center justify-center rounded-lg p-1.5 text-stone-600 hover:bg-stone-900/5 dark:text-stone-300 dark:hover:bg-white/10'
             title='Menu catatan'
             aria-label='Menu catatan'
             aria-expanded={menuOpen}
@@ -304,7 +304,7 @@ export function NoteCard({
         )}
         <button
           onClick={(e) => { e.stopPropagation(); onPin(note.id, !note.pinned) }}
-          className={`${isTile ? 'rounded-lg border border-stone-300/70 bg-white/80 p-1.5 shadow-sm dark:border-slate-600 dark:bg-stone-900/60 inline-flex w-full min-w-0 items-center justify-center' : 'p-1.5'} rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 ${note.pinned ? 'bg-indigo-100 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-200' : ''}`}
+          className={`${isTile ? 'inline-flex w-full min-w-0 items-center justify-center rounded-lg p-1.5 text-stone-600 hover:bg-stone-900/5 dark:text-stone-300 dark:hover:bg-white/10' : 'p-1.5'} rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 ${note.pinned ? 'bg-indigo-100 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-200' : ''}`}
           title={note.pinned ? 'Lepas sematan' : 'Sematkan'}
           aria-label={note.pinned ? 'Lepas sematan' : 'Sematkan catatan'}
           aria-pressed={note.pinned}
@@ -313,7 +313,7 @@ export function NoteCard({
         </button>
         <button
           onClick={(e) => { e.stopPropagation(); onDelete(note.id) }}
-          className={`${isTile ? 'rounded-lg border border-stone-300/70 bg-white/80 p-1.5 shadow-sm dark:border-slate-600 dark:bg-stone-900/60 inline-flex w-full min-w-0 items-center justify-center' : 'p-1.5'} rounded-lg hover:bg-red-200 dark:hover:bg-red-900/40 text-red-600`}
+          className={`${isTile ? 'inline-flex w-full min-w-0 items-center justify-center rounded-lg p-1.5 text-stone-600 hover:bg-stone-900/5 dark:text-stone-300 dark:hover:bg-white/10' : 'p-1.5'} rounded-lg hover:bg-red-200 dark:hover:bg-red-900/40 text-red-600`}
           title="Hapus"
         >
           <Trash2 className={isTile ? 'w-3.5 h-3.5' : 'w-4 h-4'} />

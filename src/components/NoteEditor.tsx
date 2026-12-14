@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react'
-import { ArrowLeft, Pin, Tag, Palette, Presentation, Folder, Plus, Wallet } from 'lucide-react'
+import { ArrowLeft, Pin, Tag, Palette, Presentation, Folder, Plus, Wallet, X } from 'lucide-react'
 import type { Attachment, Finance, Note, NoteColor } from '../types'
 
 const RichTextEditor = lazy(() =>
@@ -43,6 +43,9 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave }: Props
   const [tab, setTab] = useState<'doc' | 'map' | 'media'>('doc')
   const [presenting, setPresenting] = useState(false)
   const [tagInput, setTagInput] = useState('')
+  const [newFolderOpen, setNewFolderOpen] = useState(false)
+  const [newFolderName, setNewFolderName] = useState('')
+  const newFolderInputRef = useRef<HTMLInputElement>(null)
   const saveTimer = useRef<any>(null)
 
   const buildNote = useCallback((): Note => ({
@@ -79,10 +82,18 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave }: Props
     : folders
 
   const addFolder = () => {
-    const name = prompt('Nama folder baru')?.trim()
+    setNewFolderName('')
+    setNewFolderOpen(true)
+    requestAnimationFrame(() => newFolderInputRef.current?.focus())
+  }
+
+  const confirmAddFolder = () => {
+    const name = newFolderName.trim()
     if (!name) return
     onAddFolder(name)
     setFolder(name)
+    setNewFolderOpen(false)
+    setNewFolderName('')
   }
 
   const currentNote = buildNote()
@@ -203,6 +214,38 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave }: Props
           </Suspense>
         </div>
       </div>
+
+      {newFolderOpen && (
+        <div className='fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 p-4' role='dialog' aria-modal='true' aria-label='Folder baru'>
+          <div className='w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl dark:bg-slate-800'>
+            <div className='mb-1 flex items-start gap-3'>
+              <h2 className='flex-1 text-lg font-semibold text-stone-900 dark:text-amber-50'>Folder baru</h2>
+              <button onClick={() => setNewFolderOpen(false)} aria-label='Tutup' className='rounded-lg p-1 text-stone-500 hover:bg-slate-100 dark:hover:bg-stone-800'>
+                <X className='h-5 w-5' />
+              </button>
+            </div>
+            <p className='mb-4 text-sm leading-snug text-stone-500 dark:text-stone-400'>Tulis nama folder, lalu klik Tambah.</p>
+            <label className='mb-1 block text-xs font-medium text-stone-500 dark:text-stone-400' htmlFor='editor-new-folder-name'>Nama folder</label>
+            <input
+              id='editor-new-folder-name'
+              ref={newFolderInputRef}
+              value={newFolderName}
+              onChange={(e) => setNewFolderName(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') confirmAddFolder() }}
+              placeholder='mis. Keuangan'
+              className='mb-4 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500 dark:border-stone-700 dark:bg-slate-800 dark:text-amber-50'
+            />
+            <div className='flex gap-2'>
+              <button onClick={() => setNewFolderOpen(false)} className='flex-1 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:text-amber-100 dark:hover:bg-stone-800'>
+                Batal
+              </button>
+              <button onClick={confirmAddFolder} disabled={!newFolderName.trim()} className='flex-1 rounded-xl bg-indigo-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-600 disabled:opacity-50'>
+                Tambah
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {presenting && (
         <Suspense fallback={null}>
