@@ -55,6 +55,9 @@ export function Dashboard({
   const [ownerDraft, setOwnerDraft] = useState(owner)
   const [pending, setPending] = useState<{ payload: ImportPayload; fileName: string } | null>(null)
   const [busy, setBusy] = useState(false)
+  const [newFolderOpen, setNewFolderOpen] = useState(false)
+  const [newFolderName, setNewFolderName] = useState('')
+  const newFolderInputRef = useRef<HTMLInputElement>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [dragOverFolder, setDragOverFolder] = useState<string | null>(null)
@@ -144,8 +147,18 @@ export function Dashboard({
   const money = (v: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(v)
 
   const handleAddFolder = () => {
-    const name = prompt('Nama folder baru')?.trim()
-    if (name) onAddFolder(name)
+    setNewFolderName('')
+    setNewFolderOpen(true)
+    requestAnimationFrame(() => newFolderInputRef.current?.focus())
+  }
+
+  const confirmAddFolder = () => {
+    const name = newFolderName.trim()
+    if (!name) return
+    onAddFolder(name)
+    setNewFolderOpen(false)
+    setNewFolderName('')
+    setNotice(`Folder "${name}" ditambahkan.`)
   }
 
   const handleSaveOwner = () => {
@@ -603,6 +616,38 @@ export function Dashboard({
               </button>
               <button onClick={handleSaveOwner} className='flex-1 rounded-xl bg-indigo-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-600'>
                 Simpan
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {newFolderOpen && (
+        <div className='fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 p-4' role='dialog' aria-modal='true' aria-label='Folder baru'>
+          <div className='w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl dark:bg-stone-900'>
+            <div className='mb-1 flex items-start gap-3'>
+              <h2 className='flex-1 text-lg font-semibold text-stone-900 dark:text-amber-50'>Folder baru</h2>
+              <button onClick={() => setNewFolderOpen(false)} aria-label='Tutup' className='rounded-lg p-1 text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800'>
+                <X className='h-5 w-5' />
+              </button>
+            </div>
+            <p className='mb-4 text-sm leading-snug text-stone-500 dark:text-stone-400'>Tulis nama folder, lalu klik Tambah.</p>
+            <label className='mb-1 block text-xs font-medium text-stone-500 dark:text-stone-400' htmlFor='new-folder-name'>Nama folder</label>
+            <input
+              id='new-folder-name'
+              ref={newFolderInputRef}
+              value={newFolderName}
+              onChange={(e) => setNewFolderName(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') confirmAddFolder() }}
+              placeholder='mis. Keuangan'
+              className='mb-4 w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500 dark:border-stone-700 dark:bg-stone-800 dark:text-amber-50'
+            />
+            <div className='flex gap-2'>
+              <button onClick={() => setNewFolderOpen(false)} className='flex-1 rounded-xl border border-stone-200 px-4 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:text-amber-100 dark:hover:bg-stone-800'>
+                Batal
+              </button>
+              <button onClick={confirmAddFolder} disabled={!newFolderName.trim()} className='flex-1 rounded-xl bg-indigo-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-600 disabled:opacity-50'>
+                Tambah
               </button>
             </div>
           </div>
