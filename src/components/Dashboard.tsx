@@ -1,0 +1,524 @@
+import { useState, useMemo, useRef } from 'react'
+import {
+  Plus, Search, Moon, Sun, MoreVertical, Upload, Download, FileText,
+  AlertTriangle, Grid3x3, Folder, Tag, X,
+} from 'lucide-react'
+import { NoteCard } from './NoteCard'
+import { QuickComposer } from './QuickComposer'
+import type { Note, NoteColor } from '../types'
+import type { ImportPayload } from '../lib/export'
+import { useUIStore } from '../store/useStore'
+import { exportJSON, readImportFile, noteToMarkdown } from '../lib/export'
+import { sameOwner } from '../lib/owner'
+
+interface Props {
+  notes: Note[]
+  folders: string[]
+  owner: string
+  onSetOwner: (name: string) => void
+  onCreate: () => void
+  onQuickCreate: (title: string, body: string, color: NoteColor, folder: string) => Promise<void>
+  onOpen: (id: string) => void
+  onPin: (id: string, pinned: boolean) => void
+  onDelete: (id: string) => void
+  onMoveNote: (id: string, folder: string) => void
+  onAddFolder: (name: string) => void
+  onRenameFolder: (from: string, to: string) => void
+  onDeleteFolder: (name: string) => void
+  onImport: (payload: ImportPayload) => Promise<string>
+}
+
+export function Dashboard({
+  notes, folders, owner, onSetOwner, onCreate, onQuickCreate, onOpen, onPin, onDelete, onMoveNote, onAddFolder,
+  onRenameFolder, onDeleteFolder, onImport,
+}: Props) {
+  const [query, setQuery] = useState('')
+  const [tagFilter, setTagFilter] = useState<string | null>(null)
+  const [folderFilter, setFolderFilter] = useState<string | null>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [ownerOpen, setOwnerOpen] = useState(false)
+  const [ownerDraft, setOwnerDraft] = useState(owner)
+  const [pending, setPending] = useState<{ payload: ImportPayload; fileName: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [dragOverFolder, setDragOverFolder] = useState<string | null>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
+  const dark = useUIStore((s) => s.dark)
+  const toggleDark = useUIStore((s) => s.toggleDark)
+
+  const allTags = useMemo(() => {
+    const set = new Set<string>()
+    notes.forEach((n) => n.tags.forEach((t) => set.add(t)))
+    return Array.from(set)
+  }, [notes])
+
+  const folderCounts = useMemo(() => {
+    const counts = new Map<string, number>()
+    folders.forEach((name) => counts.set(name, 0))
+    notes.forEach((n) => {
+      const name = (n.folder ?? '').trim()
+      if (name) counts.set(name, (counts.get(name) ?? 0) + 1)
+    })
+    return Array.from(counts.entries()).sort((a, b) => a[0].localeCompare(b[0]))
+  }, [notes, folders])
+
+  const filtered = useMemo(() => {
+    let list = notes
+    if (query.trim()) {
+      const q = query.toLowerCase()
+      const plain = (html: string) => html.replace(/<[^>]*>/g, ' ')
+      list = list.filter((n) =>
+        n.title.toLowerCase().includes(q) ||
+        plain(n.contentHtml || '').toLowerCase().includes(q) ||
+        (n.folder ?? '').toLowerCase().includes(q) ||
+        n.tags.some((t) => t.toLowerCase().includes(q)) ||
+        (n.finance?.category ?? '').toLowerCase().includes(q) ||
+        (n.finance?.merchant ?? '').toLowerCase().includes(q) ||
+        (n.finance && String(n.finance.amount).includes(q.replace(/[^0-9]/g, '')))
+      )
+    }
+    if (tagFilter) list = list.filter((n) => n.tags.includes(tagFilter))
+    if (folderFilter) list = list.filter((n) => (n.folder ?? '').trim() === folderFilter)
+    return [...list].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.updatedAt - a.updatedAt)
+  }, [notes, query, tagFilter, folderFilter])
+
+  const pinned = filtered.filter((n) => n.pinned)
+  const others = filtered.filter((n) => !n.pinned)
+
+  const differentOwner = pending
+    ? Boolean(pending.payload.owner) && !sameOwner(pending.payload.owner, owner)
+    : false
+
+  const onFolderDragOver = (e: React.DragEvent, name: string) => {
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'move'
+    setDragOverFolder(name)
+  }
+
+  const onFolderDrop = (e: React.DragEvent, name: string) => {
+    e.preventDefault()
+    const id = e.dataTransfer.getData('text/plain')
+    setDragOverFolder(null)
+    if (id) onMoveNote(id, name)
+  }
+
+  const financeTotals = useMemo(() => {
+    let income = 0
+    let expense = 0
+    filtered.forEach((n) => {
+      if (!n.finance) return
+      if (n.finance.type === 'income') income += n.finance.amount || 0
+      else expense += n.finance.amount || 0
+    })
+    return { income, expense, count: filtered.filter((n) => n.finance).length }
+  }, [filtered])
+
+  const money = (v: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(v)
+
+  const handleAddFolder = () => {
+    const name = prompt('Nama folder baru')?.trim()
+    if (name) onAddFolder(name)
+  }
+
+  const handleSaveOwner = () => {
+    onSetOwner(ownerDraft.trim())
+    setOwnerOpen(false)
+    setNotice(ownerDraft.trim() ? `Profil perangkat: ${ownerDraft.trim()}` : 'Label pemilik dikosongkan.')
+  }
+
+  const handlePickFile = () => {
+    setMenuOpen(false)
+    setNotice(null)
+    setError(null)
+    fileRef.current?.click()
+  }
+
+  const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setError(null)
+    try {
+      const payload = await readImportFile(file)
+      setPending({ payload, fileName: file.name })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'File tidak dapat dibaca.')
+    }
+  }
+
+  const confirmImport = async () => {
+    if (!pending) return
+    setBusy(true)
+    try {
+      const message = await onImport(pending.payload)
+      setPending(null)
+      setNotice(message)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Impor gagal.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleExport = () => {
+    setMenuOpen(false)
+    void exportJSON(notes, owner, folders)
+    setNotice(owner ? `File JSON berisi label “${owner}”.` : 'File JSON diunduh tanpa label pemilik.')
+  }
+
+  const handleExportMd = () => {
+    const md = notes.map(noteToMarkdown).join('\n---\n\n')
+    const blob = new Blob([md], { type: 'text/markdown' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `noteku-${Date.now()}.md`
+    a.click()
+    URL.revokeObjectURL(url)
+    setMenuOpen(false)
+  }
+
+  return (
+    <div className='min-h-screen bg-gradient-to-br from-amber-50 via-orange-50 to-yellow-50 dark:from-stone-900 dark:via-amber-950 dark:to-stone-900'>
+      <header className='sticky top-0 z-10 border-b border-slate-200/70 bg-white/85 shadow-sm backdrop-blur-md dark:border-slate-700/70 dark:bg-slate-900/85'>
+        <div className='mx-auto flex max-w-6xl items-center gap-1.5 px-2 py-2 sm:gap-3 sm:px-4 sm:py-3'>
+          <Grid3x3 className='h-5 w-5 shrink-0 text-indigo-500 sm:h-6 sm:w-6' />
+          <h1 className='truncate text-lg font-bold sm:text-xl'>Noteku</h1>
+          <button
+            onClick={() => { setOwnerDraft(owner); setOwnerOpen(true) }}
+            title={owner ? `Profil: ${owner}` : 'Atur label pemilik perangkat ini'}
+            className={`shrink-0 rounded-lg px-2 py-1.5 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 sm:text-sm ${owner ? 'text-stone-600 dark:text-amber-100' : 'text-amber-700 dark:text-amber-300'}`}
+          >
+            {owner || 'Profil perangkat'}
+          </button>
+          <div className='min-w-0 flex-1' />
+
+          <button
+            onClick={toggleDark}
+            title='Tema'
+            aria-label='Tema'
+            className='shrink-0 rounded-lg p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 sm:p-2'
+          >
+            {dark ? <Sun className='h-5 w-5' /> : <Moon className='h-5 w-5' />}
+          </button>
+
+          <div className='relative shrink-0'>
+            <button
+              onClick={() => setMenuOpen((open) => !open)}
+              title='Menu'
+              aria-label='Menu'
+              className='rounded-lg p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 sm:p-2'
+            >
+              <MoreVertical className='h-5 w-5' />
+            </button>
+            {menuOpen && (
+              <>
+                <div className='fixed inset-0 z-20' onClick={() => setMenuOpen(false)} />
+                <div className='absolute right-0 top-full z-30 mt-1 w-60 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-stone-800'>
+                  <p className='px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-stone-400'>Sinkron antar perangkat</p>
+                  <button
+                    onClick={handlePickFile}
+                    className='flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-amber-50 dark:text-amber-100 dark:hover:bg-stone-700'
+                  >
+                    <Upload className='h-4 w-4 shrink-0' /> Impor / gabung JSON
+                  </button>
+                  <button
+                    onClick={handleExport}
+                    className='flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-amber-50 dark:text-amber-100 dark:hover:bg-stone-700'
+                  >
+                    <Download className='h-4 w-4 shrink-0' /> Ekspor JSON untuk sinkron
+                  </button>
+                  <p className='px-3 pb-2 pt-1 text-xs leading-snug text-stone-400'>Di perangkat lain, pilih “Impor / gabung JSON”. Catatan terbaru tetap dipakai.</p>
+                  <div className='my-1 border-t border-stone-100 dark:border-stone-700' />
+                  <p className='px-3 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-stone-400'>Cadangan</p>
+                  <button
+                    onClick={handleExportMd}
+                    className='flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-amber-50 dark:text-amber-100 dark:hover:bg-stone-700'
+                  >
+                    <FileText className='h-4 w-4 shrink-0' /> Unduh Markdown (baca saja)
+                  </button>
+                  <input ref={fileRef} type='file' accept='application/json,.json' className='hidden' onChange={handleFile} />
+                </div>
+              </>
+            )}
+          </div>
+
+          <button
+            onClick={onCreate}
+            aria-label='Catatan Baru'
+            title='Catatan Baru'
+            className='inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-indigo-500 p-2 font-medium text-white hover:bg-indigo-600 sm:gap-2 sm:px-4 sm:py-2'
+          >
+            <Plus className='h-4 w-4 sm:h-5 sm:w-5' />
+            <span className='hidden sm:inline'>Catatan Baru</span>
+          </button>
+        </div>
+      </header>
+
+      <main className='mx-auto max-w-6xl px-4 py-6'>
+        {error && (
+          <div className='mb-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200' role='alert'>
+            <AlertTriangle className='mt-0.5 h-4 w-4 shrink-0' />
+            <span className='flex-1'>{error}</span>
+            <button onClick={() => setError(null)} aria-label='Tutup pesan' className='shrink-0'><X className='h-4 w-4' /></button>
+          </div>
+        )}
+        {notice && !error && (
+          <div className='mb-4 flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200' role='status'>
+            <span className='flex-1'>{notice}</span>
+            <button onClick={() => setNotice(null)} aria-label='Tutup pesan' className='shrink-0'><X className='h-4 w-4' /></button>
+          </div>
+        )}
+
+        <div className='mb-6'>
+          <QuickComposer folders={folders} onCreate={onQuickCreate} />
+        </div>
+
+        <div className='mb-4 flex flex-wrap items-center gap-2'>
+          <Folder className='h-4 w-4 text-stone-400' />
+          {folderCounts.length === 0 ? (
+            <span className='text-sm text-stone-500 dark:text-stone-400'>Belum ada folder.</span>
+          ) : (
+            <>
+              <button
+                onClick={() => setFolderFilter(null)}
+                onDragOver={(e) => onFolderDragOver(e, '')}
+                onDragLeave={() => setDragOverFolder(null)}
+                onDrop={(e) => onFolderDrop(e, '')}
+                className={`rounded-xl px-3 py-1.5 text-sm ${dragOverFolder === '' ? 'ring-2 ring-indigo-500 ' : ''}${folderFilter === null ? 'bg-stone-700 text-white dark:bg-amber-100 dark:text-stone-900' : 'bg-white/80 text-stone-700 dark:bg-stone-800 dark:text-amber-100'}`}
+              >
+                Semua folder
+              </button>
+              {folderCounts.map(([name, count]) => (
+                <button
+                  key={name}
+                  onClick={() => setFolderFilter(name === folderFilter ? null : name)}
+                  onDragOver={(e) => onFolderDragOver(e, name)}
+                  onDragLeave={() => setDragOverFolder(null)}
+                  onDrop={(e) => onFolderDrop(e, name)}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm ${dragOverFolder === name ? 'ring-2 ring-indigo-500 ' : ''}${folderFilter === name ? 'bg-stone-700 text-white dark:bg-amber-100 dark:text-stone-900' : 'bg-white/80 text-stone-700 dark:bg-stone-800 dark:text-amber-100'}`}
+                >
+                  {name}
+                  <span className='text-xs opacity-60'>{count}</span>
+                </button>
+              ))}
+            </>
+          )}
+          <button
+            onClick={handleAddFolder}
+            className='inline-flex items-center gap-1 rounded-xl border border-dashed border-stone-300 px-3 py-1.5 text-sm text-stone-600 hover:bg-white/70 dark:border-stone-600 dark:text-amber-100 dark:hover:bg-stone-800'
+          >
+            <Plus className='h-3.5 w-3.5' /> Folder baru
+          </button>
+        </div>
+
+        <div className='mb-6 flex flex-col gap-3 sm:flex-row'>
+          <div className='relative flex-1'>
+            <Search className='absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400' />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder='Cari catatan...'
+              className='w-full rounded-xl border border-stone-200 bg-white py-2.5 pl-10 pr-4 text-stone-900 outline-none focus:ring-2 focus:ring-indigo-500 dark:border-stone-700 dark:bg-stone-800 dark:text-amber-50'
+            />
+          </div>
+          <div className='flex flex-wrap items-center gap-2'>
+            <Tag className='h-4 w-4 text-stone-400' />
+            <button
+              onClick={() => setTagFilter(null)}
+              className={`rounded-xl px-3 py-2 text-sm ${tagFilter === null ? 'bg-indigo-500 text-white' : 'bg-white/80 text-stone-700 dark:bg-stone-800 dark:text-amber-100'}`}
+            >
+              Semua
+            </button>
+            {allTags.map((t) => (
+              <button
+                key={t}
+                onClick={() => setTagFilter(t === tagFilter ? null : t)}
+                className={`rounded-xl px-3 py-2 text-sm ${tagFilter === t ? 'bg-indigo-500 text-white' : 'bg-white/80 text-stone-700 dark:bg-stone-800 dark:text-amber-100'}`}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {financeTotals.count > 0 && (
+          <div className='mb-4 flex flex-wrap gap-2 text-sm'>
+            <span className='rounded-xl bg-emerald-50 px-3 py-1.5 font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-200'>
+              Pemasukan {money(financeTotals.income)}
+            </span>
+            <span className='rounded-xl bg-red-50 px-3 py-1.5 font-medium text-red-700 dark:bg-red-950/40 dark:text-red-200'>
+              Pengeluaran {money(financeTotals.expense)}
+            </span>
+            <span className='rounded-xl bg-white/80 px-3 py-1.5 text-stone-600 dark:bg-stone-800 dark:text-amber-100'>
+              Saldo {money(financeTotals.income - financeTotals.expense)} · {financeTotals.count} catatan keuangan
+            </span>
+          </div>
+        )}
+
+        {dragOverFolder !== null && (
+          <p className='mb-3 text-xs text-stone-500 dark:text-stone-400'>Lepas untuk memindah ke {dragOverFolder || 'tanpa folder'}.</p>
+        )}
+
+        {filtered.length === 0 ? (
+          <div className='rounded-2xl border border-dashed border-stone-300 bg-white/50 p-10 text-center text-stone-500 dark:border-stone-700 dark:bg-stone-900/40 dark:text-stone-400'>
+            <p className='text-lg'>
+              {notes.length === 0 ? 'Belum ada catatan.' : 'Tidak ada catatan yang cocok.'}
+            </p>
+            <p className='mt-1 text-sm'>
+              {notes.length === 0 ? 'Tulis di kotak Buat catatan di atas.' : 'Coba kata kunci atau label lain.'}
+            </p>
+            {(tagFilter || folderFilter) && (
+              <button
+                onClick={() => { setTagFilter(null); setFolderFilter(null) }}
+                className='mt-3 text-sm font-medium text-indigo-600 hover:underline'
+              >
+                Hapus filter
+              </button>
+            )}
+          </div>
+        ) : (
+          <>
+            {pinned.length > 0 && (
+              <section className='mb-6'>
+                <h2 className='mb-3 text-xs font-semibold uppercase tracking-wide text-stone-500 dark:text-stone-400'>
+                  Disematkan
+                </h2>
+                <div className='columns-1 gap-4 sm:columns-2 lg:columns-3'>
+                  {pinned.map((n) => (
+                    <NoteCard
+                      key={n.id}
+                      note={n}
+                      folders={folders}
+                      searchQuery={query}
+                      onOpen={onOpen}
+                      onPin={onPin}
+                      onDelete={onDelete}
+                      onMove={onMoveNote}
+                      onAddFolder={onAddFolder}
+                      onRenameFolder={onRenameFolder}
+                      onDeleteFolder={onDeleteFolder}
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {others.length > 0 && (
+              <section>
+                {pinned.length > 0 && (
+                  <h2 className='mb-3 text-xs font-semibold uppercase tracking-wide text-stone-500 dark:text-stone-400'>
+                    Lainnya
+                  </h2>
+                )}
+                <div className='columns-1 gap-4 sm:columns-2 lg:columns-3'>
+                  {others.map((n) => (
+                    <NoteCard
+                      key={n.id}
+                      note={n}
+                      folders={folders}
+                      searchQuery={query}
+                      onOpen={onOpen}
+                      onPin={onPin}
+                      onDelete={onDelete}
+                      onMove={onMoveNote}
+                      onAddFolder={onAddFolder}
+                      onRenameFolder={onRenameFolder}
+                      onDeleteFolder={onDeleteFolder}
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
+          </>
+        )}
+      </main>
+
+      {ownerOpen && (
+        <div className='fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 p-4' role='dialog' aria-modal='true' aria-label='Profil perangkat'>
+          <div className='w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl dark:bg-stone-900'>
+            <div className='mb-1 flex items-start gap-3'>
+              <h2 className='flex-1 text-lg font-semibold text-stone-900 dark:text-amber-50'>Profil perangkat ini</h2>
+              <button onClick={() => setOwnerOpen(false)} aria-label='Tutup' className='rounded-lg p-1 text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800'>
+                <X className='h-5 w-5' />
+              </button>
+            </div>
+            <p className='mb-4 text-sm leading-snug text-stone-500 dark:text-stone-400'>
+              Nama ini ditulis ke file ekspor. Impor akan memperingatkan Anda bila label file berbeda. Nama tidak dikirim ke server.
+            </p>
+            <label className='mb-1 block text-xs font-medium text-stone-500 dark:text-stone-400' htmlFor='owner-name'>Nama atau email pemilik</label>
+            <input
+              id='owner-name'
+              value={ownerDraft}
+              onChange={(e) => setOwnerDraft(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') handleSaveOwner() }}
+              placeholder='mis. Ani'
+              autoFocus
+              className='mb-4 w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500 dark:border-stone-700 dark:bg-stone-800 dark:text-amber-50'
+            />
+            <div className='flex gap-2'>
+              <button onClick={() => setOwnerOpen(false)} className='flex-1 rounded-xl border border-stone-200 px-4 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:text-amber-100 dark:hover:bg-stone-800'>
+                Batal
+              </button>
+              <button onClick={handleSaveOwner} className='flex-1 rounded-xl bg-indigo-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-600'>
+                Simpan
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {pending && (
+        <div className='fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 p-4' role='dialog' aria-modal='true' aria-label='Konfirmasi impor'>
+          <div className='w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl dark:bg-stone-900'>
+            <h2 className='mb-1 text-lg font-semibold text-stone-900 dark:text-amber-50'>Gabung file ini?</h2>
+            <p className='mb-3 break-all text-sm text-stone-500 dark:text-stone-400'>{pending.fileName}</p>
+
+            {differentOwner ? (
+              <div className='mb-4 flex gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100' role='alert'>
+                <AlertTriangle className='mt-0.5 h-5 w-5 shrink-0' />
+                <div>
+                  <p className='font-medium'>File berasal dari profil lain.</p>
+                  <p className='mt-1 leading-snug'>
+                    File: <strong>{pending.payload.owner || 'tanpa label'}</strong>. Perangkat ini: <strong>{owner || 'tanpa label'}</strong>.
+                    Lanjutkan hanya bila file ini memang milik Anda di perangkat lain.
+                  </p>
+                </div>
+              </div>
+            ) : pending.payload.legacy ? (
+              <div className='mb-4 flex gap-2 rounded-xl border border-stone-200 bg-stone-50 p-3 text-sm text-stone-600 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-300' role='status'>
+                <AlertTriangle className='mt-0.5 h-5 w-5 shrink-0 text-stone-400' />
+                <p>Ini file cadangan lama tanpa label pemilik. Catatannya tetap digabung seperti biasa.</p>
+              </div>
+            ) : (
+              <div className='mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200'>
+                Label cocok: <strong>{pending.payload.owner || owner || 'tanpa label'}</strong>
+              </div>
+            )}
+
+            <dl className='mb-4 space-y-1 text-sm text-stone-600 dark:text-stone-300'>
+              <div className='flex justify-between gap-4'><dt>Catatan di file</dt><dd className='font-medium'>{pending.payload.notes.length}</dd></div>
+              <div className='flex justify-between gap-4'><dt>Folder di file</dt><dd className='font-medium'>{pending.payload.folders.length}</dd></div>
+              <div className='flex justify-between gap-4'><dt>Catatan terhapus di file</dt><dd className='font-medium'>{pending.payload.tombstones.length}</dd></div>
+              {pending.payload.exportedAt && (
+                <div className='flex justify-between gap-4'><dt>Diekspor</dt><dd className='font-medium'>{new Date(pending.payload.exportedAt).toLocaleString('id-ID')}</dd></div>
+              )}
+            </dl>
+            <p className='mb-4 text-xs leading-snug text-stone-400'>
+              Gabung, bukan timpa semua. Versi catatan dengan waktu ubah terbaru menang. Catatan yang hanya ada di perangkat ini tetap aman.
+            </p>
+            <div className='flex gap-2'>
+              <button onClick={() => setPending(null)} disabled={busy} className='flex-1 rounded-xl border border-stone-200 px-4 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-60 dark:border-stone-700 dark:text-amber-100 dark:hover:bg-stone-800'>
+                Batal
+              </button>
+              <button onClick={() => void confirmImport()} disabled={busy} className='flex-1 rounded-xl bg-indigo-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-600 disabled:opacity-60'>
+                {busy ? 'Menggabung…' : 'Ya, gabung'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

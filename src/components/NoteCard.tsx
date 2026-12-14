@@ -1,0 +1,298 @@
+import { useState, type DragEvent } from 'react'
+import { Pin, Trash2, Tag, Folder, MoreVertical, Check, Plus, Pencil, X, Image as ImageIcon, Wallet } from 'lucide-react'
+import type { Note, NoteColor } from '../types'
+import { highlightText } from './Highlight'
+import { formatRupiah } from '../lib/image'
+
+const colorMap: Record<NoteColor, string> = {
+  default: 'bg-amber-50/90 dark:bg-stone-800/90 backdrop-blur',
+  red: 'bg-red-100 dark:bg-red-900/40',
+  orange: 'bg-orange-100 dark:bg-orange-900/40',
+  yellow: 'bg-yellow-100 dark:bg-yellow-900/40',
+  green: 'bg-green-100 dark:bg-green-900/40',
+  teal: 'bg-teal-100 dark:bg-teal-900/40',
+  blue: 'bg-blue-100 dark:bg-blue-900/40',
+  purple: 'bg-purple-100 dark:bg-purple-900/40',
+  pink: 'bg-pink-100 dark:bg-pink-900/40',
+  gray: 'bg-gray-100 dark:bg-gray-800',
+}
+
+interface Props {
+  note: Note
+  folders: string[]
+  searchQuery?: string
+  onOpen: (id: string) => void
+  onPin: (id: string, pinned: boolean) => void
+  onDelete: (id: string) => void
+  onMove: (id: string, folder: string) => void
+  onAddFolder: (name: string) => void
+  onRenameFolder: (from: string, to: string) => void
+  onDeleteFolder: (name: string) => void
+}
+
+export function NoteCard({
+  note, folders, searchQuery = '', onOpen, onPin, onDelete, onMove, onAddFolder, onRenameFolder, onDeleteFolder,
+}: Props) {
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [newFolder, setNewFolder] = useState('')
+  const [editing, setEditing] = useState<string | null>(null)
+  const [renameValue, setRenameValue] = useState('')
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
+  const [dragging, setDragging] = useState(false)
+  const rawText = (note.contentHtml || '').replace(/<[^>]*>/g, ' ')
+  const currentFolder = (note.folder ?? '').trim()
+
+  const pick = (name: string) => {
+    onMove(note.id, name)
+    setMenuOpen(false)
+  }
+
+  const addFolder = () => {
+    const name = newFolder.trim()
+    if (!name) return
+    onAddFolder(name)
+    onMove(note.id, name)
+    setNewFolder('')
+    setMenuOpen(false)
+  }
+
+  const startRename = (name: string) => {
+    setConfirmDelete(null)
+    setEditing(name)
+    setRenameValue(name)
+  }
+
+  const submitRename = () => {
+    if (!editing) return
+    const to = renameValue.trim()
+    if (to && to !== editing) onRenameFolder(editing, to)
+    setEditing(null)
+  }
+
+  const removeFolder = (name: string) => {
+    onDeleteFolder(name)
+    setConfirmDelete(null)
+    setEditing(null)
+  }
+
+  const thumb = note.attachments?.[0]?.dataUrl
+  const q = searchQuery.trim().toLowerCase()
+  const snippet = (() => {
+    const flat = rawText.replace(/\s+/g, ' ').trim()
+    if (!q) return flat
+    const at = flat.toLowerCase().indexOf(q)
+    if (at < 0) return flat
+    const start = Math.max(0, at - 60)
+    const end = Math.min(flat.length, at + q.length + 120)
+    return `${start > 0 ? '…' : ''}${flat.slice(start, end)}${end < flat.length ? '…' : ''}`
+  })()
+  const expense = note.finance?.type === 'expense'
+
+  const onDragStart = (e: DragEvent) => {
+    e.dataTransfer.setData('text/plain', note.id)
+    e.dataTransfer.effectAllowed = 'move'
+    setDragging(true)
+  }
+  const onDragEnd = () => setDragging(false)
+
+  return (
+    <div
+      draggable
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
+      onClick={() => onOpen(note.id)}
+      className={`group relative mb-4 break-inside-avoid cursor-pointer rounded-2xl border border-slate-200/70 dark:border-slate-700/70 p-4 shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition ${colorMap[note.color]} ${dragging ? 'opacity-50' : ''}`}
+    >
+      <div className='flex items-start gap-1.5 pr-7'>
+        <h3 className='min-w-0 flex-1 font-semibold text-stone-900 dark:text-amber-50 mb-1 line-clamp-2'>
+          {highlightText(note.title || 'Tanpa judul', searchQuery)}
+        </h3>
+        {note.pinned && <Pin className='mt-1 h-4 w-4 shrink-0 text-slate-500' />}
+      </div>
+      {thumb && (
+        <img src={thumb} alt='' className='mb-2 max-h-40 w-full rounded-xl object-cover' loading='lazy' />
+      )}
+      {note.finance && note.finance.amount > 0 && (
+        <p className={`mb-1.5 inline-flex items-center gap-1 text-sm font-semibold ${expense ? 'text-red-600 dark:text-red-300' : 'text-emerald-600 dark:text-emerald-300'}`}>
+          <Wallet className='h-4 w-4' />
+          {expense ? '−' : '+'}{formatRupiah(note.finance.amount)}
+          {note.finance.category && <span className='font-normal text-stone-500 dark:text-stone-400'>· {note.finance.category}</span>}
+        </p>
+      )}
+
+      <button
+        onClick={(e) => { e.stopPropagation(); setMenuOpen((open) => !open) }}
+        className='absolute right-2 top-2 rounded-lg p-1.5 hover:bg-slate-200/70 dark:hover:bg-slate-700'
+        title='Menu catatan'
+        aria-label='Menu catatan'
+      >
+        <MoreVertical className='h-4 w-4' />
+      </button>
+
+      {menuOpen && (
+        <div onClick={(e) => e.stopPropagation()}>
+          <div className='fixed inset-0 z-30' onClick={() => setMenuOpen(false)} />
+          <div className='absolute right-2 top-10 z-40 w-56 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 text-left shadow-xl dark:border-slate-700 dark:bg-stone-800'>
+            <p className='px-2 py-1 text-xs font-semibold uppercase tracking-wide text-stone-500 dark:text-stone-400'>
+              Folder
+            </p>
+            <div className='max-h-52 overflow-y-auto'>
+              <button
+                onClick={() => pick('')}
+                className='flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm text-stone-700 hover:bg-amber-50 dark:text-amber-100 dark:hover:bg-stone-700'
+              >
+                <span className='flex-1 truncate'>Tanpa folder</span>
+                {!currentFolder && <Check className='h-4 w-4 shrink-0 text-indigo-500' />}
+              </button>
+              {folders.map((f) => (
+                <div key={f} className='rounded-lg hover:bg-amber-50 dark:hover:bg-stone-700'>
+                  {editing === f ? (
+                    <form
+                      onSubmit={(e) => { e.preventDefault(); submitRename() }}
+                      className='flex items-center gap-1 px-1 py-1'
+                    >
+                      <input
+                        autoFocus
+                        value={renameValue}
+                        onChange={(e) => setRenameValue(e.target.value)}
+                        placeholder='Nama folder'
+                        className='min-w-0 flex-1 rounded-lg bg-stone-100 px-2 py-1 text-xs text-stone-800 outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-stone-700 dark:text-amber-50'
+                      />
+                      <button
+                        type='submit'
+                        disabled={!renameValue.trim()}
+                        title='Simpan nama'
+                        aria-label='Simpan nama folder'
+                        className='rounded-lg bg-indigo-500 p-1 text-white hover:bg-indigo-600 disabled:opacity-40'
+                      >
+                        <Check className='h-3.5 w-3.5' />
+                      </button>
+                      <button
+                        type='button'
+                        onClick={() => setEditing(null)}
+                        title='Batal'
+                        aria-label='Batal ganti nama'
+                        className='rounded-lg p-1 text-stone-500 hover:bg-stone-200 dark:hover:bg-stone-600'
+                      >
+                        <X className='h-3.5 w-3.5' />
+                      </button>
+                    </form>
+                  ) : confirmDelete === f ? (
+                    <div className='px-2 py-1'>
+                      <p className='text-xs text-stone-600 dark:text-stone-300'>
+                        Hapus folder "{f}"? Catatan tetap ada.
+                      </p>
+                      <div className='mt-1 flex gap-1'>
+                        <button
+                          onClick={() => removeFolder(f)}
+                          className='rounded-lg bg-red-500 px-2 py-0.5 text-xs font-medium text-white hover:bg-red-600'
+                        >
+                          Hapus
+                        </button>
+                        <button
+                          onClick={() => setConfirmDelete(null)}
+                          className='rounded-lg px-2 py-0.5 text-xs text-stone-600 hover:bg-stone-200 dark:text-stone-300 dark:hover:bg-stone-600'
+                        >
+                          Batal
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className='flex items-center gap-0.5'>
+                      <button
+                        onClick={() => pick(f)}
+                        className='flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm text-stone-700 dark:text-amber-100'
+                      >
+                        <Folder className='h-3.5 w-3.5 shrink-0 text-stone-400' />
+                        <span className='flex-1 truncate'>{f}</span>
+                        {currentFolder === f && <Check className='h-4 w-4 shrink-0 text-indigo-500' />}
+                      </button>
+                      <button
+                        onClick={() => startRename(f)}
+                        title='Ganti nama folder'
+                        aria-label={`Ganti nama folder ${f}`}
+                        className='rounded-lg p-1 text-stone-500 hover:bg-stone-200 dark:text-stone-300 dark:hover:bg-stone-600'
+                      >
+                        <Pencil className='h-3.5 w-3.5' />
+                      </button>
+                      <button
+                        onClick={() => setConfirmDelete(f)}
+                        title='Hapus folder'
+                        aria-label={`Hapus folder ${f}`}
+                        className='rounded-lg p-1 text-red-500 hover:bg-red-100 dark:hover:bg-red-900/40'
+                      >
+                        <Trash2 className='h-3.5 w-3.5' />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+              {folders.length === 0 && (
+                <p className='px-2 py-1 text-xs text-stone-400'>Belum ada folder.</p>
+              )}
+            </div>
+            <form
+              onSubmit={(e) => { e.preventDefault(); addFolder() }}
+              className='mt-1 flex items-center gap-1 border-t border-slate-200 px-1 pt-1 dark:border-slate-700'
+            >
+              <input
+                value={newFolder}
+                onChange={(e) => setNewFolder(e.target.value)}
+                placeholder='Folder baru...'
+                className='min-w-0 flex-1 rounded-lg bg-stone-100 px-2 py-1.5 text-xs text-stone-800 outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-stone-700 dark:text-amber-50'
+              />
+              <button
+                type='submit'
+                disabled={!newFolder.trim()}
+                title='Tambah folder'
+                aria-label='Tambah folder'
+                className='rounded-lg bg-indigo-500 p-1.5 text-white hover:bg-indigo-600 disabled:opacity-40'
+              >
+                <Plus className='h-3.5 w-3.5' />
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      <p className="text-sm text-stone-700 dark:text-amber-100/80 line-clamp-4 whitespace-pre-wrap">
+        {snippet ? highlightText(snippet, searchQuery) : 'Catatan kosong'}
+      </p>
+      {note.folder && (
+        <span className="mt-3 inline-flex items-center gap-1 rounded-full bg-stone-200/70 px-2 py-0.5 text-xs text-stone-700 dark:bg-stone-700 dark:text-stone-200">
+          <Folder className="h-3 w-3" />{highlightText(note.folder, searchQuery)}
+        </span>
+      )}
+      {(note.attachments?.length ?? 0) > 0 && (
+        <span className="mt-2 ml-1 inline-flex items-center gap-1 rounded-full bg-white/70 px-2 py-0.5 text-xs text-stone-600 dark:bg-stone-700 dark:text-stone-200">
+          <ImageIcon className="h-3 w-3" />{note.attachments.length} bukti bayar
+        </span>
+      )}
+      {note.tags.length > 0 && (
+        <div className="flex flex-wrap gap-1 mt-2">
+          {note.tags.map((t) => (
+            <span key={t} className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-slate-200/70 dark:bg-slate-700 text-slate-700 dark:text-slate-200">
+              <Tag className="w-3 h-3" />{t}
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="absolute bottom-3 right-3 flex gap-1 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100">
+        <button
+          onClick={(e) => { e.stopPropagation(); onPin(note.id, !note.pinned) }}
+          className="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700"
+          title="Pin"
+        >
+          <Pin className="w-4 h-4" />
+        </button>
+        <button
+          onClick={(e) => { e.stopPropagation(); onDelete(note.id) }}
+          className="p-1.5 rounded-lg hover:bg-red-200 dark:hover:bg-red-900/40 text-red-600"
+          title="Hapus"
+        >
+          <Trash2 className="w-4 h-4" />
+        </button>
+      </div>
+    </div>
+  )
+}

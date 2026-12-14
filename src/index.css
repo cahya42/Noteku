@@ -1,0 +1,26 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #faf6f1;
+  --fg: #3b2f2f;
+}
+.dark {
+  --bg: #2a2118;
+  --fg: #f5eee6;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+}
+/* React Flow overrides */
+.react-flow__node {
+  border-radius: 12px;
+}
+.react-flow__handle {
+  width: 10px;
+  height: 10px;
+}
