@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Plus, Trash2, CalendarDays, Bell } from 'lucide-react'
-import type { AgendaItem, AgendaKind } from '../types'
+import type { AgendaItem, AgendaKind, AgendaRepeat } from '../types'
+import { REPEAT_OPTIONS, isDoneOn, toggleDoneOn } from '../lib/agenda'
 
 const ALARM_OPTIONS = [
   { value: '', label: 'Tanpa alarm' },
@@ -27,6 +28,7 @@ export function AgendaEditor({ agenda, onChange }: Props) {
   const [date, setDate] = useState(today())
   const [time, setTime] = useState('')
   const [alarm, setAlarm] = useState('')
+  const [repeat, setRepeat] = useState<'' | AgendaRepeat>('')
 
   const add = () => {
     const t = text.trim()
@@ -38,12 +40,14 @@ export function AgendaEditor({ agenda, onChange }: Props) {
       date,
       ...(time ? { time } : {}),
       ...(alarm ? { alarmMinutes: Number(alarm) } : {}),
+      ...(repeat ? { repeat } : {}),
       done: false,
     }
     onChange([...agenda, item])
     setText('')
     setTime('')
     setAlarm('')
+    setRepeat('')
   }
 
   const update = (id: string, patch: Partial<AgendaItem>) => {
@@ -52,6 +56,10 @@ export function AgendaEditor({ agenda, onChange }: Props) {
 
   const remove = (id: string) => {
     onChange(agenda.filter((a) => a.id !== id))
+  }
+
+  const move = (id: string, dateStr: string) => {
+    onChange(agenda.map((a) => (a.id === id ? toggleDoneOn(a, dateStr) : a)))
   }
 
   const sorted = [...agenda].sort((a, b) => {
@@ -104,6 +112,17 @@ export function AgendaEditor({ agenda, onChange }: Props) {
               <option key={o.value} value={o.value}>{o.label}</option>
             ))}
           </select>
+          <select
+            value={repeat}
+            onChange={(e) => setRepeat(e.target.value as '' | AgendaRepeat)}
+            title="Pengulangan alarm"
+            aria-label="Pengulangan alarm"
+            className="rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-amber-50"
+          >
+            {REPEAT_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>{o.label}</option>
+            ))}
+          </select>
           <button
             onClick={add}
             disabled={!text.trim() || !date}
@@ -118,14 +137,16 @@ export function AgendaEditor({ agenda, onChange }: Props) {
         <p className="text-sm text-stone-500 dark:text-stone-400">Belum ada tugas atau acara.</p>
       ) : (
         <ul className="space-y-2">
-          {sorted.map((a) => (
+          {sorted.map((a) => {
+            const done = isDoneOn(a, a.date)
+            return (
             <li key={a.id} className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-800">
               <div className="flex items-start gap-3">
                 {a.kind === 'task' && (
                   <input
                     type="checkbox"
-                    checked={Boolean(a.done)}
-                    onChange={(e) => update(a.id, { done: e.target.checked })}
+                    checked={done}
+                    onChange={() => move(a.id, a.date)}
                     className="mt-1 h-4 w-4"
                   />
                 )}
@@ -133,7 +154,7 @@ export function AgendaEditor({ agenda, onChange }: Props) {
                   <input
                     value={a.text}
                     onChange={(e) => update(a.id, { text: e.target.value })}
-                    className={`w-full rounded-lg border border-transparent bg-transparent px-2 py-1 text-sm outline-none focus:border-slate-200 focus:bg-white dark:focus:border-slate-700 dark:focus:bg-slate-900 ${a.done ? 'line-through text-stone-400' : 'text-stone-800 dark:text-amber-50'}`}
+                    className={`w-full rounded-lg border border-transparent bg-transparent px-2 py-1 text-sm outline-none focus:border-slate-200 focus:bg-white dark:focus:border-slate-700 dark:focus:bg-slate-900 ${done ? 'line-through text-stone-400' : 'text-stone-800 dark:text-amber-50'}`}
                   />
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-xs text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300">
@@ -161,6 +182,17 @@ export function AgendaEditor({ agenda, onChange }: Props) {
                       ))}
                     </select>
                     <select
+                      value={a.repeat ?? ''}
+                      onChange={(e) => update(a.id, { repeat: (e.target.value || undefined) as AgendaRepeat | undefined })}
+                      title="Pengulangan alarm"
+                      aria-label="Pengulangan alarm"
+                      className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-amber-50"
+                    >
+                      {REPEAT_OPTIONS.map((o) => (
+                        <option key={o.value} value={o.value}>{o.label}</option>
+                      ))}
+                    </select>
+                    <select
                       value={a.kind}
                       onChange={(e) => update(a.id, { kind: e.target.value as AgendaKind })}
                       className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-amber-50"
@@ -179,7 +211,8 @@ export function AgendaEditor({ agenda, onChange }: Props) {
                 </div>
               </div>
             </li>
-          ))}
+            )
+          })}
         </ul>
       )}
     </div>

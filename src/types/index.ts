@@ -3,6 +3,8 @@ export type NoteColor =
 
 export type AgendaKind = 'task' | 'event'
 
+export type AgendaRepeat = 'daily' | 'weekly' | 'monthly'
+
 export interface AgendaItem {
   id: string
   text: string
@@ -13,7 +15,11 @@ export interface AgendaItem {
   time?: string
   /** Menit sebelum waktu acara untuk alarm. Tanpa nilai = tanpa alarm. */
   alarmMinutes?: number
+  /** Pengulangan agenda/alarm. Tanpa nilai = sekali saja. */
+  repeat?: AgendaRepeat
   done?: boolean
+  /** Tanggal (yyyy-mm-dd) kemunculan yang sudah selesai untuk agenda berulang. */
+  doneDates?: string[]
 }
 
 export type AttachmentKind = 'photo' | 'receipt' | 'payment' | 'other'

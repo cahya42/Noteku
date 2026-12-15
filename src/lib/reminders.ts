@@ -1,15 +1,24 @@
 import { Capacitor } from '@capacitor/core'
 import { LocalNotifications } from '@capacitor/local-notifications'
-import type { Note } from '../types'
+import type { AgendaRepeat, Note } from '../types'
 
 const CHANNEL_ID = 'agenda'
 const SOUND = 'agenda_alarm.wav'
 const TEST_ALARM_ID = 2147483647
 const TEST_DELAY_MS = 5000
 
+/** Batas jumlah alarm terjadwal sekaligus agar aman di Android. */
+const MAX_ALARMS = 450
+const REPEAT_LIMITS: Record<AgendaRepeat, number> = {
+  daily: 120, // 4 bulan ke depan, diperpanjang tiap aplikasi dibuka
+  weekly: 52, // 1 tahun
+  monthly: 24, // 2 tahun
+}
+
 export type AlarmPermission = 'granted' | 'denied' | 'prompt'
 
 let webTimers: number[] = []
+let webNotes: Note[] = []
 let channelReady = false
 let lastScheduledKey = ''
 let scheduleChain: Promise<void> = Promise.resolve()
@@ -32,27 +41,75 @@ interface AlarmEntry {
   at: Date
 }
 
+/** Waktu kemunculan ke-n dari alarm berulang, dengan tanggal awal sebagai acuan. */
+function addOccurrence(first: Date, repeat: AgendaRepeat, n: number): Date {
+  const hours = first.getHours()
+  const minutes = first.getMinutes()
+  if (repeat === 'daily') {
+    return new Date(first.getFullYear(), first.getMonth(), first.getDate() + n, hours, minutes)
+  }
+  if (repeat === 'weekly') {
+    return new Date(first.getFullYear(), first.getMonth(), first.getDate() + 7 * n, hours, minutes)
+  }
+  const target = new Date(first.getFullYear(), first.getMonth() + n, 1, hours, minutes)
+  const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate()
+  target.setDate(Math.min(first.getDate(), lastDay))
+  return target
+}
+
+function dateStrOf(d: Date) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 function collectAlarms(notes: Note[], now = Date.now()): AlarmEntry[] {
   const out: AlarmEntry[] = []
   for (const note of notes) {
     for (const item of note.agenda ?? []) {
       if (item.alarmMinutes == null) continue
-      if (item.kind === 'task' && item.done) continue
+      const offsetMs = item.alarmMinutes * 60_000
       const base = item.time
         ? new Date(`${item.date}T${item.time}:00`)
         : new Date(`${item.date}T09:00:00`)
       if (Number.isNaN(base.getTime())) continue
-      const alarmAt = base.getTime() - item.alarmMinutes * 60_000
-      if (alarmAt <= now) continue
-      out.push({
-        id: alarmId(item.id),
-        title: item.text,
-        body: `${note.title || 'Tanpa judul'} · ${item.date}${item.time ? ' ' + item.time : ''}`,
-        at: new Date(alarmAt),
-      })
+      const body = `${note.title || 'Tanpa judul'} · ${item.date}${item.time ? ' ' + item.time : ''}`
+      if (!item.repeat) {
+        if (item.kind === 'task' && item.done) continue
+        const firstTime = base.getTime() - offsetMs
+        if (firstTime <= now) continue
+        out.push({ id: alarmId(item.id), title: item.text, body, at: new Date(firstTime) })
+        continue
+      }
+      // Agenda berulang: status selesai hanya berlaku untuk tanggal tertentu di doneDates.
+      let n = 0
+      if (base.getTime() - offsetMs <= now) {
+        const elapsed = now + offsetMs - base.getTime()
+        if (item.repeat === 'daily') n = Math.max(0, Math.floor(elapsed / (24 * 60 * 60 * 1000)))
+        else if (item.repeat === 'weekly') n = Math.max(0, Math.floor(elapsed / (7 * 24 * 60 * 60 * 1000)))
+        else {
+          const today = new Date(now)
+          n = Math.max(0, (today.getFullYear() - base.getFullYear()) * 12 + (today.getMonth() - base.getMonth()) - 1)
+        }
+        while (addOccurrence(base, item.repeat, n).getTime() - offsetMs <= now) n++
+      }
+      const limit = REPEAT_LIMITS[item.repeat]
+      let added = 0
+      for (let i = 0; added < limit && i < limit * 2; i++) {
+        const eventAt = addOccurrence(base, item.repeat, n + i)
+        const alarmAt = new Date(eventAt.getTime() - offsetMs)
+        if (alarmAt.getTime() <= now) continue
+        if (item.kind === 'task' && item.doneDates?.includes(dateStrOf(eventAt))) continue
+        out.push({
+          id: alarmId(`${item.id}#${eventAt.getTime()}`),
+          title: item.text,
+          body,
+          at: alarmAt,
+        })
+        added++
+      }
     }
   }
-  return out
+  out.sort((a, b) => a.at.getTime() - b.at.getTime())
+  return out.slice(0, MAX_ALARMS)
 }
 
 async function ensureChannel() {
@@ -73,9 +130,7 @@ async function ensureChannel() {
 
 async function scheduleNative(notes: Note[]) {
   const alarms = collectAlarms(notes)
-  const key = JSON.stringify(
-    alarms.map((a) => [a.id, a.at.getTime(), a.title, a.body]),
-  )
+  const key = JSON.stringify(alarms.map((a) => [a.id, a.at.getTime(), a.title, a.body]))
   if (key === lastScheduledKey) return
   await ensureChannel()
   const pending = await LocalNotifications.getPending()
@@ -111,16 +166,18 @@ async function scheduleNative(notes: Note[]) {
 function scheduleWebReminders(notes: Note[]) {
   webTimers.forEach((t) => clearTimeout(t))
   webTimers = []
+  webNotes = notes
   if (typeof window === 'undefined' || !('Notification' in window)) return
   const now = Date.now()
   const maxDelay = 7 * 24 * 60 * 60 * 1000
   for (const a of collectAlarms(notes, now)) {
     const delay = a.at.getTime() - now
-    if (delay > maxDelay) continue
+    if (delay <= 0 || delay > maxDelay) continue
     const timer = window.setTimeout(() => {
       if (Notification.permission === 'granted') {
         new Notification(a.title, { body: a.body })
       }
+      window.setTimeout(() => scheduleWebReminders(webNotes), 0)
     }, delay)
     webTimers.push(timer)
   }

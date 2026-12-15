@@ -324,6 +324,7 @@ export default function App() {
       onDeleteFolder={(name) => void handleDeleteFolder(name)}
       onImport={handleImport}
       onImportText={handleImportText}
+      onSaveNote={handleSave}
     />
     {pinSetupOpen && (
       <div className='fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 p-4' role='dialog' aria-modal='true' aria-label='Buat PIN'>

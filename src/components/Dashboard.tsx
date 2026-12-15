@@ -17,6 +17,7 @@ import type { NoteLayout } from '../store/useStore'
 import type { InstallState } from '../lib/pwaInstall'
 import { financeEntries, financeDueItems } from './NoteMediaPanel'
 import { scheduleAgendaReminders, getAlarmPermission, requestAlarmPermission, sendTestAlarm } from '../lib/reminders'
+import { occursOnDate, repeatLabel, isDoneOn, toggleDoneOn } from '../lib/agenda'
 import type { AlarmPermission } from '../lib/reminders'
 
 export type NoteSort = 'updated' | 'created' | 'title' | 'amount-desc' | 'amount-asc' | 'due'
@@ -51,11 +52,12 @@ interface Props {
   onDeleteFolder: (name: string) => void
   onImport: (payload: ImportPayload) => Promise<string>
   onImportText: (title: string, html: string, folder: string) => Promise<void>
+  onSaveNote: (note: Note) => Promise<void>
 }
 
 export function Dashboard({
   notes, folders, owner, onSetOwner, onCreate, onQuickCreate, onOpen, onPin, onArchive, pinConfigured, onOpenPinSetup, onOpenPinChange, onLockNow, onDelete, onMoveNote, onAddFolder,
-  onRenameFolder, onDeleteFolder, onImport, onImportText,
+  onRenameFolder, onDeleteFolder, onImport, onImportText, onSaveNote,
 }: Props) {
   const layout = useUIStore((s) => s.layout)
   const setLayout = useUIStore((s) => s.setLayout)
@@ -209,15 +211,20 @@ export function Dashboard({
   const archivedCount = notes.filter((n) => n.archived).length
   const dueSoonNotes = useMemo(() => notes.filter((n) => !n.archived && financeDueItems(n.finance).length > 0), [notes])
   const allAgenda = useMemo(() => notes.flatMap((n) => (n.agenda ?? []).map((a) => ({ ...a, noteTitle: n.title || 'Tanpa judul', noteId: n.id }))), [notes])
-  const agendaByDate = useMemo(() => {
-    const map = new Map<string, typeof allAgenda>()
-    allAgenda.forEach((a) => {
-      const list = map.get(a.date) ?? []
-      list.push(a)
-      map.set(a.date, list)
-    })
-    return map
-  }, [allAgenda])
+  const selectedAgenda = useMemo(
+    () =>
+      allAgenda
+        .filter((a) => occursOnDate(a, selectedDate))
+        .sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99')),
+    [allAgenda, selectedDate],
+  )
+
+  const toggleAgendaDone = (noteId: string, itemId: string, dateStr: string) => {
+    const note = notes.find((n) => n.id === noteId)
+    if (!note) return
+    const agenda = (note.agenda ?? []).map((it) => (it.id === itemId ? toggleDoneOn(it, dateStr) : it))
+    void onSaveNote({ ...note, agenda })
+  }
   const calendarCells = useMemo(() => {
     const year = calendarMonth.getFullYear()
     const month = calendarMonth.getMonth()
@@ -810,7 +817,7 @@ export function Dashboard({
                 const m = String(calendarMonth.getMonth() + 1).padStart(2, '0')
                 const dd = String(day).padStart(2, '0')
                 const ds = `${y}-${m}-${dd}`
-                const has = (agendaByDate.get(ds)?.length ?? 0) > 0
+                const has = allAgenda.some((a) => occursOnDate(a, ds))
                 const isSel = selectedDate === ds
                 return (
                   <button
@@ -828,18 +835,32 @@ export function Dashboard({
               <p className='mb-2 text-xs font-semibold uppercase tracking-wide text-stone-400'>
                 {new Date(`${selectedDate}T00:00:00`).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
               </p>
-              {(agendaByDate.get(selectedDate) ?? []).length === 0 ? (
+              {selectedAgenda.length === 0 ? (
                 <p className='text-sm text-stone-400'>Tidak ada agenda pada tanggal ini.</p>
               ) : (
                 <ul className='space-y-2'>
-                  {(agendaByDate.get(selectedDate) ?? []).map((a) => (
-                    <li key={a.id} className='rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900/40'>
-                      <p className={`font-medium ${a.done ? 'line-through text-stone-400' : 'text-stone-800 dark:text-amber-50'}`}>{a.text}</p>
-                      <p className='text-xs text-stone-500 dark:text-stone-400'>
-                        {a.noteTitle} · {a.kind === 'task' ? 'Tugas' : 'Acara'}{a.time ? ` · ${a.time}` : ''}{a.alarmMinutes != null ? ` · alarm ${a.alarmMinutes} mnt` : ''}
-                      </p>
-                    </li>
-                  ))}
+                  {selectedAgenda.map((a) => {
+                    const done = isDoneOn(a, selectedDate)
+                    return (
+                      <li key={a.id} className='flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900/40'>
+                        {a.kind === 'task' && (
+                          <input
+                            type='checkbox'
+                            checked={done}
+                            onChange={() => toggleAgendaDone(a.noteId, a.id, selectedDate)}
+                            aria-label={`Tandai selesai: ${a.text}`}
+                            className='mt-0.5 h-4 w-4 shrink-0'
+                          />
+                        )}
+                        <div className='min-w-0 flex-1'>
+                          <p className={`font-medium ${done ? 'line-through text-stone-400' : 'text-stone-800 dark:text-amber-50'}`}>{a.text}</p>
+                          <p className='text-xs text-stone-500 dark:text-stone-400'>
+                            {a.noteTitle} · {a.kind === 'task' ? 'Tugas' : 'Acara'}{a.time ? ` · ${a.time}` : ''}{a.alarmMinutes != null ? ` · alarm ${a.alarmMinutes} mnt` : ''}{a.repeat ? ` · ${repeatLabel(a.repeat)}` : ''}
+                          </p>
+                        </div>
+                      </li>
+                    )
+                  })}
                 </ul>
               )}
             </div>
