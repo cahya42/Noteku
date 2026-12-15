@@ -20,7 +20,7 @@ function safeNote(raw: Note): Note {
     title: raw.title ?? '',
     content: raw.content ?? { type: 'doc', content: [{ type: 'paragraph' }] },
     contentHtml: raw.contentHtml ?? '',
-    mindmap: raw.mindmap ?? { nodes: [], edges: [] },
+    agenda: Array.isArray((raw as any).agenda) ? (raw as any).agenda : [],
     folder: (raw.folder ?? '').trim(),
     tags: raw.tags ?? [],
     color: raw.color ?? 'default',

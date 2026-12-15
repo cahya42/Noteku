@@ -81,6 +81,15 @@ export class NotesDB extends Dexie {
         if (typeof (note as any).archived !== 'boolean') (note as any).archived = false
       })
     })
+    this.version(8).stores({
+      notes: 'id, title, pinned, updatedAt, folder, archived, *tags',
+      tombstones: 'id, deletedAt',
+      folders: 'name, createdAt',
+    }).upgrade(async (tx) => {
+      await tx.table('notes').toCollection().modify((note: Note) => {
+        if (!Array.isArray((note as any).agenda)) (note as any).agenda = []
+      })
+    })
   }
 }
 

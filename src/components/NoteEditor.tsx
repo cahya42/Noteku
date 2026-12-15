@@ -2,21 +2,16 @@ import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react'
 import { ArrowLeft, Pin, Tag, Palette, Presentation, Folder, Plus, Wallet, X, Pencil } from 'lucide-react'
 import type { Attachment, Finance, Note, NoteColor } from '../types'
 import { FinanceView } from './FinanceView'
+import { AgendaEditor } from './AgendaEditor'
 
 const RichTextEditor = lazy(() =>
   import('./RichTextEditor').then((m) => ({ default: m.RichTextEditor }))
-)
-const MindMapCanvas = lazy(() =>
-  import('./MindMapCanvas').then((m) => ({ default: m.MindMapCanvas }))
 )
 const PresentationMode = lazy(() =>
   import('./PresentationMode').then((m) => ({ default: m.PresentationMode }))
 )
 const NoteMediaPanel = lazy(() =>
   import('./NoteMediaPanel').then((m) => ({ default: m.NoteMediaPanel }))
-)
-const MindMapList = lazy(() =>
-  import('./MindMapList').then((m) => ({ default: m.MindMapList }))
 )
 
 interface Props {
@@ -35,11 +30,8 @@ const colorHex: Record<NoteColor, string> = {
   teal: '#2dd4bf', blue: '#60a5fa', purple: '#a78bfa', pink: '#f472b6', gray: '#9ca3af',
 }
 
-const initialTabFor = (n: Note): 'doc' | 'map' | 'media' => {
+const initialTabFor = (n: Note): 'doc' | 'agenda' | 'media' => {
   if (n.finance) return 'media'
-  const hasMap = (n.mindmap?.nodes?.length ?? 0) > 0
-  const text = (n.contentHtml || '').replace(/<[^>]*>/g, ' ').trim()
-  if (hasMap && !text) return 'map'
   return 'doc'
 }
 
@@ -47,7 +39,7 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
   const [title, setTitle] = useState(note.title)
   const [content, setContent] = useState(note.content)
   const [contentHtml, setContentHtml] = useState(note.contentHtml)
-  const [mindmap, setMindmap] = useState(note.mindmap)
+  const [agenda, setAgenda] = useState(note.agenda)
   const [folder, setFolder] = useState(note.folder ?? '')
   const [tags, setTags] = useState<string[]>(note.tags)
   const [color, setColor] = useState<NoteColor>(note.color)
@@ -63,9 +55,8 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
     const f = note.finance ?? null
     return f ? { ...f, title: 'Keuangan' } : null
   })
-  const [tab, setTab] = useState<'doc' | 'map' | 'maplist' | 'media'>(() => initialTabFor(note))
+  const [tab, setTab] = useState<'doc' | 'agenda' | 'media'>(() => initialTabFor(note))
   const [editing, setEditing] = useState(startEditing)
-  const [mapView, setMapView] = useState<'canvas' | 'list'>('canvas')
   const [presenting, setPresenting] = useState(false)
   const [tagInput, setTagInput] = useState('')
   const [newFolderOpen, setNewFolderOpen] = useState(false)
@@ -78,7 +69,7 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
     title,
     content,
     contentHtml,
-    mindmap,
+    agenda,
     folder: folder.trim(),
     tags,
     color,
@@ -86,7 +77,7 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
     attachments,
     finance,
     updatedAt: Date.now(),
-  }), [note, title, content, contentHtml, mindmap, folder, tags, color, pinned, attachments, finance])
+  }), [note, title, content, contentHtml, agenda, folder, tags, color, pinned, attachments, finance])
 
   useEffect(() => {
     if (saveTimer.current) clearTimeout(saveTimer.current)
@@ -129,14 +120,14 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
   // ikon pensil di kanan atas membuka mode edit.
   if (!editing) {
     const hasDoc = (contentHtml || '').replace(/<[^>]*>/g, ' ').trim().length > 0 || /<img/i.test(contentHtml || '')
-    const hasMap = (mindmap?.nodes?.length ?? 0) > 0
+    const hasAgenda = (agenda?.length ?? 0) > 0
     const hasFinance = Boolean(finance)
-    const sections: { key: 'doc' | 'map' | 'media'; label: string }[] = []
+    const sections: { key: 'doc' | 'agenda' | 'media'; label: string }[] = []
     if (hasDoc) sections.push({ key: 'doc', label: 'Dokumen' })
-    if (hasMap) sections.push({ key: 'map', label: 'Peta Alur' })
+    if (hasAgenda) sections.push({ key: 'agenda', label: 'Agenda' })
     if (hasFinance) sections.push({ key: 'media', label: 'Keuangan' })
-    const base = tab === 'media' ? 'media' : tab === 'map' || tab === 'maplist' ? 'map' : 'doc'
-    const viewTab: 'doc' | 'map' | 'media' = sections.some((s) => s.key === base) ? base : (sections[0]?.key ?? 'doc')
+    const base = tab === 'media' ? 'media' : tab === 'agenda' ? 'agenda' : 'doc'
+    const viewTab: 'doc' | 'agenda' | 'media' = sections.some((s) => s.key === base) ? base : (sections[0]?.key ?? 'doc')
     const viewTitle = isFinanceNote ? 'Keuangan' : title.trim() || 'Tanpa judul'
 
     return (
@@ -182,21 +173,21 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
             </div>
           ) : viewTab === 'doc' ? (
             <article className="note-prose rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-stone-800 sm:p-7" dangerouslySetInnerHTML={{ __html: contentHtml || '' }} />
-          ) : viewTab === 'map' ? (
-            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-stone-800">
-              <div className="flex items-center gap-1 border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-900/50">
-                <button onClick={() => setMapView('canvas')} className={`rounded-lg px-3 py-1.5 text-sm ${mapView === 'canvas' ? 'bg-white shadow dark:bg-slate-700' : ''}`}>Peta gambar</button>
-                <button onClick={() => setMapView('list')} className={`rounded-lg px-3 py-1.5 text-sm ${mapView === 'list' ? 'bg-white shadow dark:bg-slate-700' : ''}`}>Daftar dokumen</button>
-              </div>
-              <div className="h-[calc(100vh-240px)] min-h-[320px]">
-                <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-stone-500 dark:text-stone-300">Memuat…</div>}>
-                  {mapView === 'canvas' ? (
-                    <MindMapCanvas mindmap={mindmap} onChange={setMindmap} editable={false} />
-                  ) : (
-                    <MindMapList mindmap={mindmap} title={isFinanceNote ? 'Keuangan' : title || 'Peta alur sebagai daftar'} />
-                  )}
-                </Suspense>
-              </div>
+          ) : viewTab === 'agenda' ? (
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-stone-800 sm:p-7">
+              <ul className="space-y-2">
+                {agenda.map((a) => (
+                  <li key={a.id} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-900/40">
+                    {a.kind === 'task' && (
+                      <input type="checkbox" checked={Boolean(a.done)} readOnly className="h-4 w-4" />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className={`text-sm ${a.done ? 'line-through text-stone-400' : 'text-stone-800 dark:text-amber-50'}`}>{a.text}</p>
+                      <p className="text-xs text-stone-500 dark:text-stone-400">{a.kind === 'task' ? 'Tugas' : 'Acara'} · {a.date}{a.time ? ` ${a.time}` : ''}{a.alarmMinutes != null ? ` · alarm ${a.alarmMinutes} mnt` : ''}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
             </div>
           ) : (
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-stone-800 sm:p-7">
@@ -238,7 +229,7 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
       <div className="max-w-6xl mx-auto w-full px-4 pt-3 flex flex-wrap items-center gap-3">
         <div className="flex gap-1 bg-slate-100 dark:bg-slate-800 rounded-xl p-1">
           <button onClick={() => setTab('doc')} className={`px-4 py-1.5 rounded-lg text-sm ${tab === 'doc' ? 'bg-white dark:bg-slate-700 shadow' : ''}`}>Dokumen</button>
-          <button onClick={() => setTab('map')} className={`px-4 py-1.5 rounded-lg text-sm ${tab === 'map' ? 'bg-white dark:bg-slate-700 shadow' : ''}`}>Peta Alur</button>
+          <button onClick={() => setTab('agenda')} className={`px-4 py-1.5 rounded-lg text-sm ${tab === 'agenda' ? 'bg-white dark:bg-slate-700 shadow' : ''}`}>Agenda</button>
           <button onClick={() => setTab('media')} className={`inline-flex items-center gap-1 px-4 py-1.5 rounded-lg text-sm ${tab === 'media' ? 'bg-white dark:bg-slate-700 shadow' : ''}`}>
             <Wallet className="w-4 h-4" /> Keuangan
             {(proofCount > 0 || finance) && <span className="rounded-full bg-indigo-500 px-1.5 text-[11px] text-white">{proofCount + (finance ? 1 : 0)}</span>}
@@ -313,19 +304,9 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
                 content={content}
                 onChange={(json, html) => { setContent(json); setContentHtml(html) }}
               />
-            ) : tab === 'map' ? (
-              <div className="flex h-full flex-col">
-                <div className="flex items-center gap-1 border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-900/50">
-                  <button onClick={() => setMapView('canvas')} className={`rounded-lg px-3 py-1.5 text-sm ${mapView === 'canvas' ? 'bg-white shadow dark:bg-slate-700' : ''}`}>Peta gambar</button>
-                  <button onClick={() => setMapView('list')} className={`rounded-lg px-3 py-1.5 text-sm ${mapView === 'list' ? 'bg-white shadow dark:bg-slate-700' : ''}`}>Daftar dokumen</button>
-                </div>
-                <div className="min-h-0 flex-1">
-                  {mapView === 'canvas' ? (
-                    <MindMapCanvas mindmap={mindmap} onChange={setMindmap} />
-                  ) : (
-                    <MindMapList mindmap={mindmap} title={isFinanceNote ? 'Keuangan' : title || 'Peta alur sebagai daftar'} />
-                  )}
-                </div>
+            ) : tab === 'agenda' ? (
+              <div className="h-full overflow-y-auto p-4">
+                <AgendaEditor agenda={agenda} onChange={setAgenda} />
               </div>
             ) : (
               <div className="h-full overflow-y-auto p-4">

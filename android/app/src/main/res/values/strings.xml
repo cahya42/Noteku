@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Noteku</string>
+    <string name="title_activity_main">Noteku</string>
+    <string name="package_name">com.noteku.app</string>
+    <string name="custom_url_scheme">com.noteku.app</string>
+</resources>

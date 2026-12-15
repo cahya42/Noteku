@@ -24,7 +24,7 @@ export function useNotes() {
       title: partial?.title ?? '',
       content: partial?.content ?? { type: 'doc', content: [{ type: 'paragraph' }] },
       contentHtml: partial?.contentHtml ?? '',
-      mindmap: partial?.mindmap ?? { nodes: [], edges: [] },
+      agenda: partial?.agenda ?? [],
       folder: partial?.folder ?? '',
       tags: partial?.tags ?? [],
       color: partial?.color ?? 'default',

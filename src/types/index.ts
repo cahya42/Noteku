@@ -1,29 +1,19 @@
 export type NoteColor =
   | 'default' | 'red' | 'orange' | 'yellow' | 'green' | 'teal' | 'blue' | 'purple' | 'pink' | 'gray'
 
-export interface MindMapNodeData {
-  label: string
-  color?: string
-}
+export type AgendaKind = 'task' | 'event'
 
-export interface MindMapNode {
+export interface AgendaItem {
   id: string
-  type?: string
-  position: { x: number; y: number }
-  data: MindMapNodeData
-}
-
-export interface MindMapEdge {
-  id: string
-  source: string
-  target: string
-  label?: string
-  animated?: boolean
-}
-
-export interface MindMap {
-  nodes: MindMapNode[]
-  edges: MindMapEdge[]
+  text: string
+  kind: AgendaKind
+  /** yyyy-mm-dd */
+  date: string
+  /** HH:mm, opsional */
+  time?: string
+  /** Menit sebelum waktu acara untuk alarm. Tanpa nilai = tanpa alarm. */
+  alarmMinutes?: number
+  done?: boolean
 }
 
 export type AttachmentKind = 'photo' | 'receipt' | 'payment' | 'other'
@@ -78,7 +68,7 @@ export interface Note {
   title: string
   content: any // Tiptap JSON
   contentHtml: string
-  mindmap: MindMap
+  agenda: AgendaItem[]
   folder: string
   tags: string[]
   color: NoteColor

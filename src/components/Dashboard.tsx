@@ -2,7 +2,7 @@ import { useState, useMemo, useRef, useEffect } from 'react'
 import {
   Plus, Search, Moon, Sun, MoreVertical, Upload, Download, FileText,
   AlertTriangle, Grid3x3, Folder, Tag, X, Smartphone,
-  LayoutGrid, Rows3, AlignJustify, ClipboardPaste, FileUp, Check, BarChart3, Bell, Lock, KeyRound, Archive, ArrowUpDown,
+  LayoutGrid, Rows3, AlignJustify, ClipboardPaste, FileUp, Check, BarChart3, Bell, Lock, KeyRound, Archive, ArrowUpDown, CalendarDays, ChevronLeft, ChevronRight,
 } from 'lucide-react'
 import { NoteCard } from './NoteCard'
 import { QuickComposer } from './QuickComposer'
@@ -16,6 +16,8 @@ import { importedTextToNote } from '../lib/importText'
 import type { NoteLayout } from '../store/useStore'
 import type { InstallState } from '../lib/pwaInstall'
 import { financeEntries, financeDueItems } from './NoteMediaPanel'
+import { scheduleAgendaReminders, getAlarmPermission, requestAlarmPermission, sendTestAlarm } from '../lib/reminders'
+import type { AlarmPermission } from '../lib/reminders'
 
 export type NoteSort = 'updated' | 'created' | 'title' | 'amount-desc' | 'amount-asc' | 'due'
 
@@ -58,6 +60,13 @@ export function Dashboard({
   const layout = useUIStore((s) => s.layout)
   const setLayout = useUIStore((s) => s.setLayout)
   const [reportOpen, setReportOpen] = useState(false)
+  const [calendarOpen, setCalendarOpen] = useState(false)
+  const [alarmPermission, setAlarmPermission] = useState<AlarmPermission | null>(null)
+  const [calendarMonth, setCalendarMonth] = useState(() => new Date())
+  const [selectedDate, setSelectedDate] = useState(() => {
+    const d = new Date()
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  })
   const [reportPeriod, setReportPeriod] = useState<'mingguan' | 'bulanan' | 'tahunan'>('bulanan')
   const [layoutOpen, setLayoutOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
@@ -89,6 +98,24 @@ export function Dashboard({
   const dark = useUIStore((s) => s.dark)
   const toggleDark = useUIStore((s) => s.toggleDark)
   useEffect(() => subscribeInstall(setInstallState), [])
+  useEffect(() => { void scheduleAgendaReminders(notes) }, [notes])
+  useEffect(() => {
+    const refreshPermission = () => {
+      void getAlarmPermission().then(setAlarmPermission).catch(() => setAlarmPermission('prompt'))
+    }
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return
+      refreshPermission()
+      void scheduleAgendaReminders(notes)
+    }
+    refreshPermission()
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', onVisible)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', onVisible)
+    }
+  }, [notes])
   const handleInstallClick = async () => {
     if (installState.canInstall) {
       const outcome = await promptInstall()
@@ -181,6 +208,27 @@ export function Dashboard({
 
   const archivedCount = notes.filter((n) => n.archived).length
   const dueSoonNotes = useMemo(() => notes.filter((n) => !n.archived && financeDueItems(n.finance).length > 0), [notes])
+  const allAgenda = useMemo(() => notes.flatMap((n) => (n.agenda ?? []).map((a) => ({ ...a, noteTitle: n.title || 'Tanpa judul', noteId: n.id }))), [notes])
+  const agendaByDate = useMemo(() => {
+    const map = new Map<string, typeof allAgenda>()
+    allAgenda.forEach((a) => {
+      const list = map.get(a.date) ?? []
+      list.push(a)
+      map.set(a.date, list)
+    })
+    return map
+  }, [allAgenda])
+  const calendarCells = useMemo(() => {
+    const year = calendarMonth.getFullYear()
+    const month = calendarMonth.getMonth()
+    const firstDay = new Date(year, month, 1).getDay()
+    const daysInMonth = new Date(year, month + 1, 0).getDate()
+    const cells: (number | null)[] = []
+    for (let i = 0; i < firstDay; i++) cells.push(null)
+    for (let d = 1; d <= daysInMonth; d++) cells.push(d)
+    while (cells.length % 7 !== 0) cells.push(null)
+    return cells
+  }, [calendarMonth])
 
   const money = (v: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(v)
 
@@ -423,6 +471,18 @@ export function Dashboard({
               )}
             </button>
           </div>
+
+          <button
+            onClick={() => {
+              setCalendarOpen(true)
+              void getAlarmPermission().then(setAlarmPermission).catch(() => setAlarmPermission('prompt'))
+            }}
+            title='Kalender agenda'
+            aria-label='Kalender agenda'
+            className='shrink-0 rounded-lg p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 sm:p-2'
+          >
+            <CalendarDays className='h-5 w-5' />
+          </button>
 
           <div className='relative shrink-0'>
             <button onClick={() => setLayoutOpen((o) => !o)} title='Tampilan catatan' aria-label='Pengaturan tampilan catatan' aria-expanded={layoutOpen} className='rounded-lg p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 sm:p-2'>
@@ -695,6 +755,97 @@ export function Dashboard({
       >
         <Plus className='h-6 w-6' />
       </button>
+
+      {calendarOpen && (
+        <div className='fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 p-4' role='dialog' aria-modal='true' aria-label='Kalender agenda'>
+          <div className='w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl dark:bg-stone-900'>
+            <div className='mb-3 flex items-center gap-2'>
+              <h2 className='flex-1 text-lg font-semibold text-stone-900 dark:text-amber-50'>Kalender agenda</h2>
+              {alarmPermission !== 'granted' && (
+                <button
+                  onClick={() => {
+                    void requestAlarmPermission()
+                      .then(async (state) => {
+                        setAlarmPermission(state)
+                        if (state === 'granted') {
+                          setNotice('Alarm aktif. Notifikasi akan muncul sesuai jadwal.')
+                          await scheduleAgendaReminders(notes)
+                        } else {
+                          setNotice('Izin notifikasi belum diberikan. Aktifkan dari pengaturan aplikasi.')
+                        }
+                      })
+                      .catch(() => setNotice('Gagal mengatur izin alarm.'))
+                  }}
+                  className='rounded-lg bg-indigo-500 px-2.5 py-1 text-xs font-medium text-white hover:bg-indigo-600'
+                >
+                  Aktifkan alarm
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  void sendTestAlarm().then((result) => {
+                    if (result === 'sent') setNotice('Tes alarm dijadwalkan 5 detik lagi.')
+                    else if (result === 'denied') setNotice('Izin notifikasi belum diberikan. Aktifkan dari pengaturan aplikasi.')
+                    else setNotice('Tes alarm gagal dijalankan.')
+                  })
+                }}
+                className='rounded-lg border border-indigo-200 px-2.5 py-1 text-xs font-medium text-indigo-600 hover:bg-indigo-50 dark:border-indigo-800 dark:text-indigo-300 dark:hover:bg-indigo-950/40'
+              >
+                Tes alarm
+              </button>
+              <button onClick={() => setCalendarOpen(false)} aria-label='Tutup' className='rounded-lg p-1 text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800'><X className='h-5 w-5' /></button>
+            </div>
+            <div className='mb-3 flex items-center justify-between'>
+              <button onClick={() => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1))} aria-label='Bulan sebelumnya' className='rounded-lg p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800'><ChevronLeft className='h-5 w-5' /></button>
+              <span className='font-medium text-stone-900 dark:text-amber-50'>{calendarMonth.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })}</span>
+              <button onClick={() => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1))} aria-label='Bulan berikutnya' className='rounded-lg p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800'><ChevronRight className='h-5 w-5' /></button>
+            </div>
+            <div className='mb-1 grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-stone-400'>
+              {['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'].map((d) => <div key={d}>{d}</div>)}
+            </div>
+            <div className='grid grid-cols-7 gap-1'>
+              {calendarCells.map((day, i) => {
+                if (day == null) return <div key={`e-${i}`} />
+                const y = calendarMonth.getFullYear()
+                const m = String(calendarMonth.getMonth() + 1).padStart(2, '0')
+                const dd = String(day).padStart(2, '0')
+                const ds = `${y}-${m}-${dd}`
+                const has = (agendaByDate.get(ds)?.length ?? 0) > 0
+                const isSel = selectedDate === ds
+                return (
+                  <button
+                    key={ds}
+                    onClick={() => setSelectedDate(ds)}
+                    className={`relative aspect-square rounded-lg text-sm ${isSel ? 'bg-indigo-500 text-white' : 'hover:bg-slate-100 dark:hover:bg-slate-800'} ${has ? 'font-semibold' : ''}`}
+                  >
+                    {day}
+                    {has && <span className={`absolute bottom-1 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full ${isSel ? 'bg-white' : 'bg-indigo-500'}`} />}
+                  </button>
+                )
+              })}
+            </div>
+            <div className='mt-4'>
+              <p className='mb-2 text-xs font-semibold uppercase tracking-wide text-stone-400'>
+                {new Date(`${selectedDate}T00:00:00`).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+              </p>
+              {(agendaByDate.get(selectedDate) ?? []).length === 0 ? (
+                <p className='text-sm text-stone-400'>Tidak ada agenda pada tanggal ini.</p>
+              ) : (
+                <ul className='space-y-2'>
+                  {(agendaByDate.get(selectedDate) ?? []).map((a) => (
+                    <li key={a.id} className='rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900/40'>
+                      <p className={`font-medium ${a.done ? 'line-through text-stone-400' : 'text-stone-800 dark:text-amber-50'}`}>{a.text}</p>
+                      <p className='text-xs text-stone-500 dark:text-stone-400'>
+                        {a.noteTitle} · {a.kind === 'task' ? 'Tugas' : 'Acara'}{a.time ? ` · ${a.time}` : ''}{a.alarmMinutes != null ? ` · alarm ${a.alarmMinutes} mnt` : ''}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {importOpen && (
         <div className='fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 p-4' role='dialog' aria-modal='true' aria-label='Impor dari luar'>

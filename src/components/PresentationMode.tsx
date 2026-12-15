@@ -27,20 +27,10 @@ function buildSlides(note: Note): Slide[] {
   })
   if (current) slides.push(current)
 
-  // Mind map slide
-  if (note.mindmap.nodes.length > 0) {
-    const items = note.mindmap.nodes.map((n) => `<li>${escapeHtml(n.data.label)}</li>`).join('')
-    slides.push({ title: 'Peta Alur Pemikiran', html: `<ul>${items}</ul>` })
-  }
-
   if (slides.length === 1) {
     slides.push({ title: 'Isi Catatan', html: note.contentHtml || '' })
   }
   return slides
-}
-
-function escapeHtml(s: string) {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
 interface Props {
