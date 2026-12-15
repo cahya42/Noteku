@@ -11,6 +11,8 @@ import type { MindMap } from '../types'
 interface Props {
   mindmap: MindMap
   onChange: (mm: MindMap) => void
+  /** False = mode lihat: canvas tetap bisa digeser/diperbesar, tapi node tidak bisa diubah. */
+  editable?: boolean
 }
 
 const colorOptions = ['#6366f1', '#ef4444', '#f59e0b', '#10b981', '#06b6d4', '#8b5cf6', '#ec4899', '#64748b']
@@ -18,24 +20,25 @@ const colorOptions = ['#6366f1', '#ef4444', '#f59e0b', '#10b981', '#06b6d4', '#8
 type LinkPick = { nodeId: string; handleId: string }
 
 function LinkNode({ data, selected }: NodeProps) {
+  const editable = data.__editable !== false
   return (
     <>
-      <Handle
+      {editable && <Handle
         type="source"
         position={Position.Right}
         id="out"
         onClick={(e) => { e.stopPropagation(); data.__onHandleClick?.('out') }}
         isConnectable
         className={data.__linkFrom ? '!bg-indigo-200 ring-2 ring-indigo-500 ring-offset-1' : ''}
-      />
-      <Handle
+      />}
+      {editable && <Handle
         type="target"
         position={Position.Left}
         id="in"
         onClick={(e) => { e.stopPropagation(); data.__onHandleClick?.('in') }}
         isConnectable
         className={data.__linkFrom && data.__linkFrom.nodeId !== data.id ? '!bg-emerald-300 ring-2 ring-emerald-500 ring-offset-1' : ''}
-      />
+      />}
       <div className={selected ? 'outline outline-2 outline-indigo-400 outline-offset-2 rounded-xl' : ''}>{data.label}</div>
     </>
   )
@@ -43,7 +46,7 @@ function LinkNode({ data, selected }: NodeProps) {
 
 const nodeTypes = { linkNode: LinkNode }
 
-export function MindMapCanvas({ mindmap, onChange }: Props) {
+export function MindMapCanvas({ mindmap, onChange, editable = true }: Props) {
   const [nodes, setNodes, onNodesChange] = useNodesState(
     (mindmap.nodes || []).map((n) => ({
       id: n.id,
@@ -68,6 +71,7 @@ export function MindMapCanvas({ mindmap, onChange }: Props) {
   linkFromRef.current = linkFrom
 
   const handleClick = useCallback((nodeId: string, handleId: string) => {
+    if (!editable) return
     const cur = linkFromRef.current
     if (!cur) {
       setLinkFrom({ nodeId, handleId })
@@ -82,13 +86,13 @@ export function MindMapCanvas({ mindmap, onChange }: Props) {
       : { source: cur.nodeId, target: nodeId, sourceHandle: cur.handleId, targetHandle: handleId }
     setEdges((eds) => addEdge({ ...edge, animated: true }, eds))
     setLinkFrom(null)
-  }, [setEdges])
+  }, [setEdges, editable])
 
   const withLinkData = useCallback((ns: Node[]) => ns.map((n) => ({
     ...n,
-    data: { ...n.data, __onHandleClick: (h: string) => handleClick(n.id, h), __linkFrom: linkFrom },
+    data: { ...n.data, __onHandleClick: (h: string) => handleClick(n.id, h), __linkFrom: linkFrom, __editable: editable },
     type: 'linkNode',
-  })), [handleClick, linkFrom])
+  })), [handleClick, linkFrom, editable])
 
   // Propagate internal React Flow state to parent without calling setState during render.
   useEffect(() => {
@@ -143,12 +147,13 @@ export function MindMapCanvas({ mindmap, onChange }: Props) {
   }
 
   const onNodeClick = (_: any, node: Node) => {
+    if (!editable) return
     setSelected(node.id)
     setLabel(String(node.data?.label ?? ''))
     setColor(String((node.style as any)?.background ?? colorOptions[0]))
   }
 
-  const onPaneClick = () => { setSelected(null); setLinkFrom(null) }
+  const onPaneClick = () => { if (editable) { setSelected(null); setLinkFrom(null) } }
 
   const onNodeDragStop = () => {
     // state already updated via onNodesChange; effect syncs.
@@ -178,6 +183,7 @@ export function MindMapCanvas({ mindmap, onChange }: Props) {
 
   return (
     <div className="flex flex-col h-full">
+      {editable ? (
       <div className="flex flex-wrap items-center gap-2 p-2 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50">
         <input
           value={label}
@@ -228,6 +234,9 @@ export function MindMapCanvas({ mindmap, onChange }: Props) {
           {linkFrom ? 'Klik titik kedua di node lain untuk menghubungkan. Klik titik yang sama untuk membatalkan.' : 'Klik node untuk edit. Klik titik node, lalu klik titik node lain untuk menghubungkan.'}
         </span>
       </div>
+      ) : (
+        <p className="border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-500 dark:border-slate-700 dark:bg-slate-900/50">Mode lihat. Klik ikon pensil di kanan atas untuk mengedit peta.</p>
+      )}
       {imgError && <p className="px-3 py-1 text-xs text-red-600" role="alert">{imgError}</p>}
       <div className="flex-1" ref={wrapRef}>
         <ReactFlow
@@ -240,6 +249,8 @@ export function MindMapCanvas({ mindmap, onChange }: Props) {
           onNodeDragStop={onNodeDragStop}
           nodes={withLinkData(nodes)}
           nodeTypes={nodeTypes}
+          nodesDraggable={editable}
+          nodesConnectable={editable}
           fitView
         >
           <Background />

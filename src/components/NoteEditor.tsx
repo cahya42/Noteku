@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react'
-import { ArrowLeft, Pin, Tag, Palette, Presentation, Folder, Plus, Wallet, X } from 'lucide-react'
+import { ArrowLeft, Pin, Tag, Palette, Presentation, Folder, Plus, Wallet, X, Pencil } from 'lucide-react'
 import type { Attachment, Finance, Note, NoteColor } from '../types'
+import { FinanceView } from './FinanceView'
 
 const RichTextEditor = lazy(() =>
   import('./RichTextEditor').then((m) => ({ default: m.RichTextEditor }))
@@ -24,6 +25,8 @@ interface Props {
   onAddFolder: (name: string) => void
   onBack: () => void
   onSave: (note: Note) => void
+  /** True = langsung buka mode edit (mis. catatan baru). */
+  startEditing?: boolean
 }
 
 const colorOptions: NoteColor[] = ['default', 'red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink', 'gray']
@@ -40,7 +43,7 @@ const initialTabFor = (n: Note): 'doc' | 'map' | 'media' => {
   return 'doc'
 }
 
-export function NoteEditor({ note, folders, onAddFolder, onBack, onSave }: Props) {
+export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEditing = false }: Props) {
   const [title, setTitle] = useState(note.title)
   const [content, setContent] = useState(note.content)
   const [contentHtml, setContentHtml] = useState(note.contentHtml)
@@ -61,6 +64,7 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave }: Props
     return f ? { ...f, title: 'Keuangan' } : null
   })
   const [tab, setTab] = useState<'doc' | 'map' | 'maplist' | 'media'>(() => initialTabFor(note))
+  const [editing, setEditing] = useState(startEditing)
   const [mapView, setMapView] = useState<'canvas' | 'list'>('canvas')
   const [presenting, setPresenting] = useState(false)
   const [tagInput, setTagInput] = useState('')
@@ -121,11 +125,94 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave }: Props
   const proofCount = attachments.filter((a) => a.kind === 'payment').length
   const currentNote = buildNote()
 
+  // Mode lihat: tampilan baca penuh yang rapi. Panah kiri kembali ke beranda,
+  // ikon pensil di kanan atas membuka mode edit.
+  if (!editing) {
+    const hasDoc = (contentHtml || '').replace(/<[^>]*>/g, ' ').trim().length > 0 || /<img/i.test(contentHtml || '')
+    const hasMap = (mindmap?.nodes?.length ?? 0) > 0
+    const hasFinance = Boolean(finance)
+    const sections: { key: 'doc' | 'map' | 'media'; label: string }[] = []
+    if (hasDoc) sections.push({ key: 'doc', label: 'Dokumen' })
+    if (hasMap) sections.push({ key: 'map', label: 'Peta Alur' })
+    if (hasFinance) sections.push({ key: 'media', label: 'Keuangan' })
+    const base = tab === 'media' ? 'media' : tab === 'map' || tab === 'maplist' ? 'map' : 'doc'
+    const viewTab: 'doc' | 'map' | 'media' = sections.some((s) => s.key === base) ? base : (sections[0]?.key ?? 'doc')
+    const viewTitle = isFinanceNote ? 'Keuangan' : title.trim() || 'Tanpa judul'
+
+    return (
+      <div className="min-h-screen flex flex-col bg-gradient-to-br from-amber-50 via-orange-50 to-yellow-50 dark:from-stone-900 dark:via-amber-950 dark:to-stone-900">
+        <header className="sticky top-0 z-10 border-b border-slate-200/70 bg-white/85 shadow-sm backdrop-blur-md dark:border-slate-700/70 dark:bg-slate-900/85">
+          <div className="mx-auto flex max-w-3xl items-center gap-2 px-2 py-2 sm:px-4 sm:py-3">
+            <button onClick={onBack} aria-label="Kembali ke beranda" title="Kembali ke beranda" className="shrink-0 rounded-lg p-2 text-stone-700 hover:bg-slate-100 dark:text-amber-50 dark:hover:bg-slate-800">
+              <ArrowLeft className="h-5 w-5" />
+            </button>
+            <h1 className="min-w-0 flex-1 truncate text-base font-semibold text-stone-900 dark:text-amber-50 sm:text-lg">{viewTitle}</h1>
+            <button
+              onClick={() => { setTab(viewTab); setEditing(true) }}
+              aria-label="Edit catatan"
+              title="Edit catatan"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-indigo-500 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-600"
+            >
+              <Pencil className="h-4 w-4" />
+              <span className="hidden sm:inline">Edit</span>
+            </button>
+          </div>
+        </header>
+
+        <main className="mx-auto w-full max-w-3xl flex-1 px-3 py-4 sm:px-4">
+          {sections.length > 1 && (
+            <div className="mb-3 flex w-fit max-w-full flex-wrap gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800" role="tablist" aria-label="Bagian catatan">
+              {sections.map((s) => (
+                <button
+                  key={s.key}
+                  role="tab"
+                  aria-selected={viewTab === s.key}
+                  onClick={() => setTab(s.key)}
+                  className={`rounded-lg px-3 py-1.5 text-sm ${viewTab === s.key ? 'bg-white shadow dark:bg-slate-700' : 'text-stone-600 dark:text-stone-300'}`}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {sections.length === 0 ? (
+            <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-stone-500 shadow-sm dark:border-slate-700 dark:bg-stone-800 dark:text-stone-300">
+              Catatan ini masih kosong. Klik ikon pensil di kanan atas untuk mulai menulis.
+            </div>
+          ) : viewTab === 'doc' ? (
+            <article className="note-prose rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-stone-800 sm:p-7" dangerouslySetInnerHTML={{ __html: contentHtml || '' }} />
+          ) : viewTab === 'map' ? (
+            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-stone-800">
+              <div className="flex items-center gap-1 border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-900/50">
+                <button onClick={() => setMapView('canvas')} className={`rounded-lg px-3 py-1.5 text-sm ${mapView === 'canvas' ? 'bg-white shadow dark:bg-slate-700' : ''}`}>Peta gambar</button>
+                <button onClick={() => setMapView('list')} className={`rounded-lg px-3 py-1.5 text-sm ${mapView === 'list' ? 'bg-white shadow dark:bg-slate-700' : ''}`}>Daftar dokumen</button>
+              </div>
+              <div className="h-[calc(100vh-240px)] min-h-[320px]">
+                <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-stone-500 dark:text-stone-300">Memuat…</div>}>
+                  {mapView === 'canvas' ? (
+                    <MindMapCanvas mindmap={mindmap} onChange={setMindmap} editable={false} />
+                  ) : (
+                    <MindMapList mindmap={mindmap} title={isFinanceNote ? 'Keuangan' : title || 'Peta alur sebagai daftar'} />
+                  )}
+                </Suspense>
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-stone-800 sm:p-7">
+              <FinanceView finance={finance} attachments={attachments} />
+            </div>
+          )}
+        </main>
+      </div>
+    )
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-gradient-to-br from-amber-50 via-orange-50 to-yellow-50 dark:from-stone-900 dark:via-amber-950 dark:to-stone-900">
       <header className="sticky top-0 z-10 backdrop-blur-md bg-white/85 dark:bg-slate-900/85 border-b border-slate-200/70 dark:border-slate-700/70 shadow-sm">
         <div className="max-w-6xl mx-auto px-2 sm:px-4 py-2 sm:py-3 flex items-center gap-1.5 sm:gap-3">
-          <button onClick={onBack} className="p-1.5 sm:p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0">
+          <button onClick={onBack} aria-label="Kembali ke beranda" title="Kembali ke beranda" className="p-1.5 sm:p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0">
             <ArrowLeft className="w-5 h-5" />
           </button>
           {isFinanceNote ? (

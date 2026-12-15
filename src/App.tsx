@@ -64,6 +64,7 @@ export default function App() {
   const { notes, refresh, createNote, updateNote, removeNote } = useNotes()
   const { folders: storedFolders, addFolder, refresh: refreshFolders } = useFolders()
   const [openId, setOpenId] = useState<string | null>(null)
+  const [openEditing, setOpenEditing] = useState(false)
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null)
   const [owner, setOwnerState] = useState<string>(() => getOwner())
   const dark = useUIStore((s) => s.dark)
@@ -100,6 +101,7 @@ export default function App() {
 
   const handleCreate = async () => {
     const n = await createNote()
+    setOpenEditing(true)
     setOpenId(n.id)
   }
 
@@ -280,6 +282,7 @@ export default function App() {
           onAddFolder={(name) => void handleAddFolder(name)}
           onBack={() => setOpenId(null)}
           onSave={handleSave}
+          startEditing={openEditing}
         />
       </Suspense>
       {pendingDeleteId && (
@@ -307,7 +310,7 @@ export default function App() {
       onSetOwner={handleSetOwner}
       onCreate={handleCreate}
       onQuickCreate={handleQuickCreate}
-      onOpen={setOpenId}
+      onOpen={(id) => { setOpenEditing(false); setOpenId(id) }}
       onPin={handlePin}
       onArchive={handleArchive}
       pinConfigured={hasPin()}

@@ -15,9 +15,11 @@ import { fileToDataUrl } from '../lib/image'
 interface Props {
   content: any
   onChange: (json: any, html: string) => void
+  /** False = mode lihat: tanpa toolbar dan teks tidak bisa diubah. */
+  editable?: boolean
 }
 
-export function RichTextEditor({ content, onChange }: Props) {
+export function RichTextEditor({ content, onChange, editable = true }: Props) {
   const fileRef = useRef<HTMLInputElement>(null)
   const [imgBusy, setImgBusy] = useState(false)
   const [imgError, setImgError] = useState<string | null>(null)
@@ -37,6 +39,7 @@ export function RichTextEditor({ content, onChange }: Props) {
       Image.configure({ allowBase64: true }),
     ],
     content: content || { type: 'doc', content: [{ type: 'paragraph' }] },
+    editable,
     onUpdate: ({ editor }) => {
       onChange(editor.getJSON(), editor.getHTML())
     },
@@ -54,6 +57,11 @@ export function RichTextEditor({ content, onChange }: Props) {
       }
     }
   }, [editor, content])
+
+  // Mode lihat/ubah mengikuti prop editable.
+  useEffect(() => {
+    if (editor) editor.setEditable(editable)
+  }, [editor, editable])
 
   // Berhenti mendengarkan saat komponen dicopot (mis. pindah catatan).
   useEffect(() => {
@@ -187,6 +195,7 @@ export function RichTextEditor({ content, onChange }: Props) {
 
   return (
     <div className="flex flex-col h-full">
+      {editable && (
       <div className="flex flex-wrap gap-1 p-2 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50">
         <button className={btn(editor.isActive('heading', { level: 1 }))} onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()} title="H1"><Heading1 className="w-4 h-4" /></button>
         <button className={btn(editor.isActive('heading', { level: 2 }))} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()} title="H2"><Heading2 className="w-4 h-4" /></button>
@@ -212,12 +221,13 @@ export function RichTextEditor({ content, onChange }: Props) {
         <button className={btn(false)} onClick={() => editor.chain().focus().undo().run()} title="Undo"><Undo className="w-4 h-4" /></button>
         <button className={btn(false)} onClick={() => editor.chain().focus().redo().run()} title="Redo"><Redo className="w-4 h-4" /></button>
       </div>
+      )}
       <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void insertImageFile(f) }} />
-      {imgBusy && <p className="px-4 py-1 text-xs text-stone-500" role="status">Memproses gambar…</p>}
-      {listening && <p className="px-4 py-1 text-xs text-indigo-600" role="status">Mendengarkan… silakan bicara. Klik mikrofon lagi untuk berhenti.</p>}
-      {speechError && <p className="px-4 py-1 text-xs text-red-600" role="alert">{speechError}</p>}
-      {imgError && <p className="px-4 py-1 text-xs text-red-600" role="alert">{imgError}</p>}
-      {editor.isActive('image') && (
+      {imgBusy && editable && <p className="px-4 py-1 text-xs text-stone-500" role="status">Memproses gambar…</p>}
+      {listening && editable && <p className="px-4 py-1 text-xs text-indigo-600" role="status">Mendengarkan… silakan bicara. Klik mikrofon lagi untuk berhenti.</p>}
+      {speechError && editable && <p className="px-4 py-1 text-xs text-red-600" role="alert">{speechError}</p>}
+      {imgError && editable && <p className="px-4 py-1 text-xs text-red-600" role="alert">{imgError}</p>}
+      {editable && editor.isActive('image') && (
         <p className="px-4 py-1 text-xs text-amber-700 dark:text-amber-300" role="status">
           Gambar dipilih. Tekan Backspace/Delete di keyboard, atau klik tombol tempat sampah merah di toolbar untuk menghapusnya.
         </p>
