@@ -126,7 +126,7 @@ export function NoteCard({
       } shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition ${colorMap[note.color]} ${dragging ? 'opacity-50' : ''}`}
     >
       <div className='flex items-start gap-1.5'>
-        <h3 className={`min-w-0 flex-1 font-semibold text-stone-900 dark:text-amber-50 mb-1 ${isTile ? 'text-[11px] leading-tight line-clamp-3 break-words' : 'line-clamp-2'}`}>
+        <h3 className={`min-w-0 flex-1 font-semibold text-stone-900 dark:text-amber-50 mb-1 ${isTile ? 'text-[13px] leading-snug line-clamp-3 break-words' : 'line-clamp-2'}`}>
           {highlightText(displayTitle, searchQuery)}
         </h3>
         {note.pinned && !isTile && <Pin className='mt-1 h-4 w-4 shrink-0 fill-indigo-500 text-indigo-500' aria-label='Disematkan' />}
@@ -144,15 +144,15 @@ export function NoteCard({
       </div>
       {thumb && (  <img src={thumb} alt='' className={`mb-2 rounded-xl object-cover ${isList ? 'max-h-28 w-full' : layout === 'compact' ? 'max-h-24 w-full' : isTile ? 'max-h-16 w-full' : 'max-h-40 w-full'}`} loading='lazy' />
       )}      {note.finance && entryCount > 0 && (
-        <p className={`mb-1.5 flex flex-wrap items-center gap-1 font-semibold ${isTile ? 'text-[11px] leading-tight' : 'text-sm'} ${netAmount < 0 ? 'text-red-600 dark:text-red-300' : 'text-emerald-600 dark:text-emerald-300'}`}>
-          <Wallet className='h-4 w-4 shrink-0' />
+        <p className={`mb-1.5 flex flex-wrap items-center gap-1 font-semibold ${isTile ? 'text-[13px] leading-tight' : 'text-sm'} ${netAmount < 0 ? 'text-red-600 dark:text-red-300' : 'text-emerald-600 dark:text-emerald-300'}`}>
+          <Wallet className={isTile ? 'h-[18px] w-[18px] shrink-0' : 'h-4 w-4 shrink-0'} />
           <span className={isTile ? 'min-w-0 truncate' : ''}>{netAmount < 0 ? '−' : '+'}{formatRupiah(Math.abs(netAmount))}</span>
           <span className={`font-normal text-stone-700 dark:text-stone-200 ${isTile ? 'min-w-0 truncate' : ''}`}>· {highlightText(financeTitle, searchQuery)}{entryCount > 1 ? ` (${entryCount} baris)` : ''}</span>
         </p>
       )}
       {nearestDue && (
-        <p className={`mb-1.5 flex items-center gap-1 text-xs ${nearestDue.days < 0 ? 'font-semibold text-red-600 dark:text-red-300' : 'text-amber-600 dark:text-amber-300'}`}>
-          <Bell className='h-3.5 w-3.5 shrink-0' />
+        <p className={`mb-1.5 flex items-center gap-1 ${isTile ? 'text-[13px]' : 'text-xs'} ${nearestDue.days < 0 ? 'font-semibold text-red-600 dark:text-red-300' : 'text-amber-600 dark:text-amber-300'}`}>
+          <Bell className={isTile ? 'h-4 w-4 shrink-0' : 'h-3.5 w-3.5 shrink-0'} />
           <span className='min-w-0 truncate'>{nearestDue.entry.note || nearestDue.entry.merchant || nearestDue.entry.category || 'Jatuh tempo'} · {nearestDue.days < 0 ? `lewat ${-nearestDue.days} hari` : nearestDue.days === 0 ? 'hari ini' : `${nearestDue.days} hari lagi`} · {nearestDue.entry.dueDate}</span>
         </p>
       )}
@@ -284,7 +284,7 @@ export function NoteCard({
         </div>
       , document.body)}
 
-      <p className={`text-stone-700 dark:text-amber-100/80 whitespace-pre-wrap break-words ${isTile ? 'text-[11px] leading-snug line-clamp-3' : 'text-sm'} ${layout === 'compact' ? 'line-clamp-2' : isList ? 'line-clamp-3' : isTile ? '' : 'line-clamp-4'}`}>
+      <p className={`text-stone-700 dark:text-amber-100/80 whitespace-pre-wrap break-words ${isTile ? 'text-[13px] leading-snug line-clamp-3' : 'text-sm'} ${layout === 'compact' ? 'line-clamp-2' : isList ? 'line-clamp-3' : isTile ? '' : 'line-clamp-4'}`}>
         {snippet ? highlightText(snippet, searchQuery) : 'Catatan kosong'}
       </p>
       {note.folder && !isTile && (
@@ -293,8 +293,8 @@ export function NoteCard({
         </span>
       )}
       {(proofCount > 0 || docImages > 0) && (
-        <span className="mt-2 ml-1 inline-flex items-center gap-1 rounded-full bg-white/70 px-2 py-0.5 text-xs text-stone-600 dark:bg-stone-700 dark:text-stone-200">
-          <ImageIcon className="h-3 w-3" />{proofCount > 0 ? `${proofCount} bukti bayar` : `${docImages} gambar dokumen`}
+        <span className={`mt-2 ml-1 inline-flex items-center gap-1 rounded-full bg-white/70 px-2 py-0.5 ${isTile ? 'text-[13px]' : 'text-xs'} text-stone-600 dark:bg-stone-700 dark:text-stone-200`}>
+          <ImageIcon className={isTile ? 'h-4 w-4' : 'h-3 w-3'} />{proofCount > 0 ? `${proofCount} bukti bayar` : `${docImages} gambar dokumen`}
         </span>
       )}
       {note.tags.length > 0 && !isTile && (
@@ -312,40 +312,40 @@ export function NoteCard({
         {isTile && (
           <button
             onClick={(e) => { e.stopPropagation(); setMenuOpen((open) => !open) }}
-            className='inline-flex w-full min-w-0 items-center justify-center rounded-lg p-1.5 text-stone-600 hover:bg-stone-900/5 dark:text-stone-300 dark:hover:bg-white/10'
+            className='inline-flex w-full min-w-0 items-center justify-center rounded-lg p-2 text-stone-600 hover:bg-stone-900/5 dark:text-stone-300 dark:hover:bg-white/10'
             title='Menu catatan'
             aria-label='Menu catatan'
             aria-expanded={menuOpen}
           >
-            <MoreVertical className='h-4 w-4' />
+            <MoreVertical className='h-[18px] w-[18px] shrink-0' />
           </button>
         )}
         <button
           onClick={(e) => { e.stopPropagation(); onPin(note.id, !note.pinned) }}
-          className={`${isTile ? 'inline-flex w-full min-w-0 items-center justify-center rounded-lg p-1.5 text-stone-600 hover:bg-stone-900/5 dark:text-stone-300 dark:hover:bg-white/10' : 'p-1.5'} rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 ${note.pinned ? 'bg-indigo-100 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-200' : ''}`}
+          className={`${isTile ? 'inline-flex w-full min-w-0 items-center justify-center rounded-lg p-2 text-stone-600 hover:bg-stone-900/5 dark:text-stone-300 dark:hover:bg-white/10' : 'p-1.5'} rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 ${note.pinned ? 'bg-indigo-100 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-200' : ''}`}
           title={note.pinned ? 'Lepas sematan' : 'Sematkan'}
           aria-label={note.pinned ? 'Lepas sematan' : 'Sematkan catatan'}
           aria-pressed={note.pinned}
         >
-          <Pin className={isTile ? 'w-3.5 h-3.5' : 'w-4 h-4'} />
+          <Pin className={isTile ? 'w-[18px] h-[18px] shrink-0' : 'w-4 h-4'} />
         </button>
         {onArchive && (
           <button
             onClick={(e) => { e.stopPropagation(); onArchive(note.id, !note.archived) }}
-            className={`${isTile ? 'inline-flex w-full min-w-0 items-center justify-center rounded-lg p-1.5 text-stone-600 hover:bg-stone-900/5 dark:text-stone-300 dark:hover:bg-white/10' : 'p-1.5'} rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 ${note.archived ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-200' : ''}`}
+            className={`${isTile ? 'inline-flex w-full min-w-0 items-center justify-center rounded-lg p-2 text-stone-600 hover:bg-stone-900/5 dark:text-stone-300 dark:hover:bg-white/10' : 'p-1.5'} rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 ${note.archived ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-200' : ''}`}
             title={note.archived ? 'Kembalikan dari arsip' : 'Arsipkan'}
             aria-label={note.archived ? 'Kembalikan dari arsip' : 'Arsipkan catatan'}
             aria-pressed={Boolean(note.archived)}
           >
-            {note.archived ? <ArchiveRestore className={isTile ? 'w-3.5 h-3.5' : 'w-4 h-4'} /> : <Archive className={isTile ? 'w-3.5 h-3.5' : 'w-4 h-4'} />}
+            {note.archived ? <ArchiveRestore className={isTile ? 'w-[18px] h-[18px] shrink-0' : 'w-4 h-4'} /> : <Archive className={isTile ? 'w-[18px] h-[18px] shrink-0' : 'w-4 h-4'} />}
           </button>
         )}
         <button
           onClick={(e) => { e.stopPropagation(); onDelete(note.id) }}
-          className={`${isTile ? 'inline-flex w-full min-w-0 items-center justify-center rounded-lg p-1.5 text-stone-600 hover:bg-stone-900/5 dark:text-stone-300 dark:hover:bg-white/10' : 'p-1.5'} rounded-lg hover:bg-red-200 dark:hover:bg-red-900/40 text-red-600`}
+          className={`${isTile ? 'inline-flex w-full min-w-0 items-center justify-center rounded-lg p-2 text-stone-600 hover:bg-stone-900/5 dark:text-stone-300 dark:hover:bg-white/10' : 'p-1.5'} rounded-lg hover:bg-red-200 dark:hover:bg-red-900/40 text-red-600`}
           title="Hapus"
         >
-          <Trash2 className={isTile ? 'w-3.5 h-3.5' : 'w-4 h-4'} />
+          <Trash2 className={isTile ? 'w-[18px] h-[18px] shrink-0' : 'w-4 h-4'} />
         </button>
       </div>
     </div>
