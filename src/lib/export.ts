@@ -110,9 +110,6 @@ export function noteToMarkdown(note: Note): string {
       return line
     })
     if (lines.length) md += lines.join('\n') + '\n'
-    const income = entries.filter((e: any) => e.type === 'income').reduce((s: number, e: any) => s + (Number(e.amount) || 0), 0)
-    const expense = entries.filter((e: any) => e.type !== 'income').reduce((s: number, e: any) => s + (Number(e.amount) || 0), 0)
-    if (entries.length > 1) md += `Saldo catatan ini: Rp${(income - expense).toLocaleString('id-ID')}\n`
   }
   const photos = (note.attachments ?? []).length
   if (photos) md += `Bukti bayar terlampir: ${photos} (lihat di Noteku)\n`

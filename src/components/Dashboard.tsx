@@ -2,7 +2,7 @@ import { useState, useMemo, useRef, useEffect } from 'react'
 import {
   Plus, Search, Moon, Sun, MoreVertical, Upload, Download, FileText,
   AlertTriangle, Grid3x3, Folder, Tag, X, Smartphone,
-  LayoutGrid, Rows3, AlignJustify, ClipboardPaste, FileUp, Check, BarChart3, Bell, Lock, KeyRound, Archive,
+  LayoutGrid, Rows3, AlignJustify, ClipboardPaste, FileUp, Check, BarChart3, Bell, Lock, KeyRound, Archive, ArrowUpDown,
 } from 'lucide-react'
 import { NoteCard } from './NoteCard'
 import { QuickComposer } from './QuickComposer'
@@ -18,6 +18,15 @@ import type { InstallState } from '../lib/pwaInstall'
 import { financeEntries, financeDueItems } from './NoteMediaPanel'
 
 export type NoteSort = 'updated' | 'created' | 'title' | 'amount-desc' | 'amount-asc' | 'due'
+
+const SORT_OPTIONS: { value: NoteSort; label: string }[] = [
+  { value: 'updated', label: 'Terakhir diubah' },
+  { value: 'created', label: 'Terbaru dibuat' },
+  { value: 'title', label: 'Judul A-Z' },
+  { value: 'amount-desc', label: 'Jumlah terbesar' },
+  { value: 'amount-asc', label: 'Jumlah terkecil' },
+  { value: 'due', label: 'Jatuh tempo terdekat' },
+]
 
 interface Props {
   notes: Note[]
@@ -62,6 +71,7 @@ export function Dashboard({
   const [folderFilter, setFolderFilter] = useState<string | null>(null)
   const [showArchived, setShowArchived] = useState(false)
   const [sort, setSort] = useState<NoteSort>('updated')
+  const [sortOpen, setSortOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [ownerOpen, setOwnerOpen] = useState(false)
   const [ownerDraft, setOwnerDraft] = useState(owner)
@@ -90,9 +100,12 @@ export function Dashboard({
 
   const allTags = useMemo(() => {
     const set = new Set<string>()
-    notes.forEach((n) => n.tags.forEach((t) => set.add(t)))
-    return Array.from(set)
-  }, [notes])
+    notes.forEach((n) => {
+      if (showArchived || !n.archived) n.tags.forEach((t) => set.add(t))
+    })
+    return Array.from(set).sort((a, b) => a.localeCompare(b))
+  }, [notes, showArchived])
+  const activeTag = tagFilter && allTags.includes(tagFilter) ? tagFilter : null
 
   const folderCounts = useMemo(() => {
     const counts = new Map<string, number>()
@@ -124,7 +137,7 @@ export function Dashboard({
         (n.finance && String(n.finance.amount).includes(q.replace(/[^0-9]/g, '')))
       )
     }
-    if (tagFilter) list = list.filter((n) => n.tags.includes(tagFilter))
+    if (activeTag) list = list.filter((n) => n.tags.includes(activeTag))
     if (folderFilter) list = list.filter((n) => (n.folder ?? '').trim() === folderFilter)
     const amountOf = (n: Note) => financeEntries(n.finance).reduce((s, e) => s + (e.type === 'income' ? (e.amount || 0) : -(e.amount || 0)), 0)
     const dueOf = (n: Note) => {
@@ -144,7 +157,7 @@ export function Dashboard({
       }
     })
     return sorted
-  }, [notes, query, tagFilter, folderFilter, showArchived, sort])
+  }, [notes, query, activeTag, folderFilter, showArchived, sort])
 
   const pinned = filtered.filter((n) => n.pinned)
   const others = filtered.filter((n) => !n.pinned)
@@ -165,18 +178,6 @@ export function Dashboard({
     setDragOverFolder(null)
     if (id) onMoveNote(id, name)
   }
-
-  const financeTotals = useMemo(() => {
-    let income = 0
-    let expense = 0
-    filtered.forEach((n) => {
-      financeEntries(n.finance).forEach((e) => {
-        if (e.type === 'income') income += e.amount || 0
-        else expense += e.amount || 0
-      })
-    })
-    return { income, expense, count: filtered.filter((n) => n.finance).length }
-  }, [filtered])
 
   const archivedCount = notes.filter((n) => n.archived).length
   const dueSoonNotes = useMemo(() => notes.filter((n) => !n.archived && financeDueItems(n.finance).length > 0), [notes])
@@ -332,7 +333,7 @@ export function Dashboard({
           <button
             onClick={() => { setOwnerDraft(owner); setOwnerOpen(true) }}
             title={owner ? `Profil: ${owner}` : 'Atur label pemilik perangkat ini'}
-            className={`shrink-0 rounded-lg px-2 py-1.5 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 sm:text-sm ${owner ? 'text-stone-600 dark:text-amber-100' : 'text-amber-700 dark:text-amber-300'}`}
+            className={`max-w-24 shrink-0 truncate rounded-lg px-2 py-1.5 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 sm:max-w-48 sm:text-sm ${owner ? 'text-stone-600 dark:text-amber-100' : 'text-amber-700 dark:text-amber-300'}`}
           >
             {owner || 'Profil perangkat'}
           </button>
@@ -377,6 +378,51 @@ export function Dashboard({
           >
             {dark ? <Sun className='h-5 w-5' /> : <Moon className='h-5 w-5' />}
           </button>
+
+          <div className='relative shrink-0'>
+            <button
+              onClick={() => setSortOpen((o) => !o)}
+              title={`Urutan: ${SORT_OPTIONS.find((o) => o.value === sort)?.label ?? ''}`}
+              aria-label='Urutan catatan'
+              aria-expanded={sortOpen}
+              className='rounded-lg p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 sm:p-2'
+            >
+              <ArrowUpDown className='h-5 w-5' />
+            </button>
+            {sortOpen && (
+              <>
+                <div className='fixed inset-0 z-20' onClick={() => setSortOpen(false)} />
+                <div className='absolute right-0 top-full z-30 mt-1 w-56 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-stone-800'>
+                  <p className='px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-stone-400'>Urutkan catatan</p>
+                  {SORT_OPTIONS.map((option) => (
+                    <button
+                      key={option.value}
+                      onClick={() => { setSort(option.value); setSortOpen(false) }}
+                      className='flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-amber-50 dark:text-amber-100 dark:hover:bg-stone-700'
+                    >
+                      <span className='flex-1'>{option.label}</span>
+                      {sort === option.value && <Check className='h-4 w-4 shrink-0 text-indigo-500' />}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+
+          <div className='relative shrink-0'>
+            <button
+              onClick={() => setShowArchived((v) => !v)}
+              title={showArchived ? 'Sembunyikan arsip' : `Tampilkan arsip${archivedCount ? ` (${archivedCount})` : ''}`}
+              aria-label={showArchived ? 'Sembunyikan arsip' : 'Tampilkan arsip'}
+              aria-pressed={showArchived}
+              className={`relative rounded-lg p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 sm:p-2 ${showArchived ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-200' : ''}`}
+            >
+              <Archive className='h-5 w-5' />
+              {archivedCount > 0 && (
+                <span className='absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-indigo-500 px-1 text-center text-[10px] font-semibold leading-4 text-white'>{archivedCount}</span>
+              )}
+            </button>
+          </div>
 
           <div className='relative shrink-0'>
             <button onClick={() => setLayoutOpen((o) => !o)} title='Tampilan catatan' aria-label='Pengaturan tampilan catatan' aria-expanded={layoutOpen} className='rounded-lg p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 sm:p-2'>
@@ -541,24 +587,23 @@ export function Dashboard({
               className='w-full rounded-xl border border-stone-200 bg-white py-2 pl-10 pr-4 text-stone-900 outline-none focus:ring-2 focus:ring-indigo-500 dark:border-stone-700 dark:bg-stone-800 dark:text-amber-50'
             />
           </div>
-          <div className='flex flex-wrap items-center gap-2'>
-            <Tag className='h-4 w-4 shrink-0 text-stone-400' />
-            <button
-              onClick={() => setTagFilter(null)}
-              className={`shrink-0 rounded-xl px-3 py-1.5 text-sm ${tagFilter === null ? 'bg-indigo-500 text-white' : 'bg-white/80 text-stone-700 dark:bg-stone-800 dark:text-amber-100'}`}
-            >
-              Semua
-            </button>
-            {allTags.map((t) => (
-              <button
-                key={t}
-                onClick={() => setTagFilter(t === tagFilter ? null : t)}
-                className={`shrink-0 rounded-xl px-3 py-1.5 text-sm ${tagFilter === t ? 'bg-indigo-500 text-white' : 'bg-white/80 text-stone-700 dark:bg-stone-800 dark:text-amber-100'}`}
+          {allTags.length > 0 && (
+            <div className='flex items-center gap-2'>
+              <Tag className='h-4 w-4 shrink-0 text-stone-400' />
+              <select
+                value={activeTag ?? ''}
+                onChange={(e) => setTagFilter(e.target.value || null)}
+                aria-label='Saring catatan berdasarkan tag'
+                title='Saring berdasarkan tag'
+                className='rounded-xl border border-stone-200 bg-white/80 px-3 py-2 text-sm text-stone-700 outline-none focus:ring-2 focus:ring-indigo-500 dark:border-stone-700 dark:bg-stone-800 dark:text-amber-100'
               >
-                {t}
-              </button>
-            ))}
-          </div>
+                <option value=''>Semua tag</option>
+                {allTags.map((t) => (
+                  <option key={t} value={t}>{t}</option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
 
         {dueSoonNotes.length > 0 && (
@@ -567,28 +612,6 @@ export function Dashboard({
             <span className='flex-1'>Jatuh tempo dalam 7 hari / sudah lewat: {dueSoonNotes.map((n) => { const d = financeDueItems(n.finance)[0]; return `${d?.entry.note || d?.entry.merchant || 'Keuangan'} (${d?.entry.dueDate})` }).join(', ')}</span>
             <button onClick={() => { setSort('due'); setShowArchived(false) }} className='rounded-lg bg-white/70 px-2.5 py-1 text-xs font-medium hover:bg-white dark:bg-stone-800'>Urutkan jatuh tempo</button>
           </div>
-        )}
-
-        <div className='mb-4 flex flex-wrap items-center gap-2'>
-          <label className='inline-flex items-center gap-1.5 text-sm text-stone-600 dark:text-amber-100'>
-            <Archive className='h-4 w-4 text-stone-400' /> Urutan
-            <select value={sort} onChange={(e) => setSort(e.target.value as NoteSort)} aria-label='Urutan catatan' className='rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500 dark:border-stone-700 dark:bg-stone-800 dark:text-amber-50'>
-              <option value='updated'>Terakhir diubah</option>
-              <option value='created'>Terbaru dibuat</option>
-              <option value='title'>Judul A-Z</option>
-              <option value='amount-desc'>Jumlah terbesar</option>
-              <option value='amount-asc'>Jumlah terkecil</option>
-              <option value='due'>Jatuh tempo terdekat</option>
-            </select>
-          </label>
-          <button onClick={() => setShowArchived((v) => !v)} aria-pressed={showArchived} className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm ${showArchived ? 'bg-stone-700 text-white dark:bg-amber-100 dark:text-stone-900' : 'bg-white/80 text-stone-700 dark:bg-stone-800 dark:text-amber-100'}`}>
-            <Archive className='h-4 w-4' /> {showArchived ? 'Sembunyikan arsip' : `Tampilkan arsip${archivedCount ? ` (${archivedCount})` : ''}`}
-          </button>
-          <span className='text-xs text-stone-400'>Arsip tetap tersimpan dan dapat dikembalikan dari kartu.</span>
-        </div>
-
-        {financeTotals.count > 0 && (
-          <p className='mb-4 text-xs text-stone-500 dark:text-stone-400'>Saldo {money(financeTotals.income - financeTotals.expense)} · {financeTotals.count} catatan keuangan</p>
         )}
 
         {dragOverFolder !== null && (
@@ -779,7 +802,6 @@ export function Dashboard({
             <div className='mb-4 space-y-1 text-sm'>
               <div className='flex justify-between'><span>Pemasukan</span><span className='font-medium text-emerald-600'>{money(report.income)}</span></div>
               <div className='flex justify-between'><span>Pengeluaran</span><span className='font-medium text-red-600'>{money(report.expense)}</span></div>
-              <div className='flex justify-between border-t border-stone-100 pt-1 font-semibold dark:border-stone-700'><span>Saldo</span><span>{money(report.income - report.expense)}</span></div>
             </div>
             {report.items.length === 0 ? (
               <p className='text-sm text-stone-400'>Tidak ada catatan keuangan pada periode ini.</p>

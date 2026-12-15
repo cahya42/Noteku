@@ -295,7 +295,6 @@ export function NoteMediaPanel({ attachments, finance, onAttachmentsChange, onFi
           <div className='mt-3 space-y-0.5 text-sm'>
             <p className='flex justify-between'><span>Pemasukan</span><span className='font-medium text-emerald-600'>{formatRupiah(totalIncome)}</span></p>
             <p className='flex justify-between'><span>Pengeluaran</span><span className='font-medium text-red-600'>{formatRupiah(totalExpense)}</span></p>
-            <p className='flex justify-between border-t border-stone-100 pt-1 font-semibold dark:border-stone-700'><span>Saldo catatan ini</span><span>{formatRupiah(totalIncome - totalExpense)}</span></p>
           </div>
         )}
       </section>

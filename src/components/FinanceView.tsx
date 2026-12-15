@@ -26,7 +26,6 @@ export function FinanceView({ finance, attachments }: Props) {
   const proofsById = new Map(proofs.map((a) => [a.id, a]))
   const totalIncome = entries.filter((e) => e.type === 'income').reduce((s, e) => s + (e.amount || 0), 0)
   const totalExpense = entries.filter((e) => e.type === 'expense').reduce((s, e) => s + (e.amount || 0), 0)
-  const balance = totalIncome - totalExpense
 
   if (entries.length === 0 && proofs.length === 0) {
     return <p className="text-center text-sm text-stone-500 dark:text-stone-300">Belum ada transaksi keuangan.</p>
@@ -41,7 +40,7 @@ export function FinanceView({ finance, attachments }: Props) {
 
       {entries.length > 0 && (
         <>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-2">
             <div className="min-w-0 rounded-xl bg-emerald-50 p-3 dark:bg-emerald-950/40">
               <p className="text-[11px] font-medium uppercase tracking-wide text-emerald-700 dark:text-emerald-300">Pemasukan</p>
               <p className="mt-0.5 break-words text-sm font-semibold text-emerald-700 dark:text-emerald-200">{formatRupiah(totalIncome)}</p>
@@ -49,10 +48,6 @@ export function FinanceView({ finance, attachments }: Props) {
             <div className="min-w-0 rounded-xl bg-red-50 p-3 dark:bg-red-950/40">
               <p className="text-[11px] font-medium uppercase tracking-wide text-red-700 dark:text-red-300">Pengeluaran</p>
               <p className="mt-0.5 break-words text-sm font-semibold text-red-700 dark:text-red-200">{formatRupiah(totalExpense)}</p>
-            </div>
-            <div className="min-w-0 rounded-xl bg-slate-100 p-3 dark:bg-slate-900/50">
-              <p className="text-[11px] font-medium uppercase tracking-wide text-stone-600 dark:text-stone-300">Saldo</p>
-              <p className={`mt-0.5 break-words text-sm font-semibold ${balance < 0 ? 'text-red-600 dark:text-red-300' : 'text-stone-900 dark:text-amber-50'}`}>{formatRupiah(balance)}</p>
             </div>
           </div>
 
