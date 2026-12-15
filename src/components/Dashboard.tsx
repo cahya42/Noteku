@@ -511,15 +511,6 @@ export function Dashboard({
             )}
           </div>
 
-          <button
-            onClick={onCreate}
-            aria-label='Catatan Baru'
-            title='Catatan Baru'
-            className='inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-indigo-500 p-2 font-medium text-white hover:bg-indigo-600 sm:gap-2 sm:px-4 sm:py-2'
-          >
-            <Plus className='h-4 w-4 sm:h-5 sm:w-5' />
-            <span className='hidden sm:inline'>Catatan Baru</span>
-          </button>
         </div>
       </header>
 
@@ -695,6 +686,15 @@ export function Dashboard({
           </>
         )}
       </main>
+
+      <button
+        onClick={onCreate}
+        aria-label='Catatan Baru'
+        title='Catatan Baru'
+        className='fixed bottom-5 right-5 z-20 inline-flex h-14 w-14 items-center justify-center rounded-full bg-indigo-500 text-white shadow-lg shadow-indigo-500/30 transition hover:bg-indigo-600 sm:bottom-7 sm:right-7'
+      >
+        <Plus className='h-6 w-6' />
+      </button>
 
       {importOpen && (
         <div className='fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 p-4' role='dialog' aria-modal='true' aria-label='Impor dari luar'>
