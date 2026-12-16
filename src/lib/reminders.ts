@@ -3,9 +3,9 @@ import { LocalNotifications } from '@capacitor/local-notifications'
 import type { LocalNotificationSchema } from '@capacitor/local-notifications'
 import type { AgendaRepeat, Note } from '../types'
 import { addDaysStr, isDoneOn, listOccurrenceDates, occursOnDate, toDateStr, todayStr } from './agenda'
+import { scheduleAlarmSound, cancelAlarmSound, stopAlarmSound, isNativeAlarmSound } from './alarmSound'
 
 const CHANNEL_ID = 'agenda'
-const SOUND = 'agenda_alarm.wav'
 const ACTION_TYPE = 'AGENDA_ALARM'
 const TEST_ALARM_ID = 2147483647
 const TEST_DELAY_MS = 5000
@@ -40,6 +40,7 @@ export interface UpcomingAlarm {
   at: Date
 }
 
+let scheduledSoundIds: string[] = []
 let webTimers: number[] = []
 let webNotes: Note[] = []
 let webOptions: ReminderOptions = {}
@@ -160,7 +161,7 @@ async function ensureSetup() {
     id: CHANNEL_ID,
     name: 'Alarm agenda',
     description: 'Pengingat tugas dan acara',
-    sound: SOUND,
+    // Bunyi diatur oleh layanan native AlarmSound agar bisa berulang/singkat.
     importance: 4,
     vibration: true,
     lights: true,
@@ -210,6 +211,11 @@ async function scheduleNative(notes: Note[], options: ReminderOptions) {
       notifications: pending.notifications.map((n) => ({ id: n.id })),
     })
   }
+  // Batalkan bunyi alarm yang sudah dijadwalkan sebelumnya.
+  if (isNativeAlarmSound()) {
+    await Promise.all(scheduledSoundIds.map((id) => cancelAlarmSound(id))).catch(() => {})
+    scheduledSoundIds = []
+  }
   if (all.length > 0) {
     const exact = await exactAllowed()
     await LocalNotifications.schedule({
@@ -225,6 +231,15 @@ async function scheduleNative(notes: Note[], options: ReminderOptions) {
         schedule: { at: a.at, allowWhileIdle: true },
       })),
     })
+    // Jadwalkan bunyi alarm sesuai mode (3 detik atau sampai dimatikan).
+    if (isNativeAlarmSound()) {
+      const mode = options.alarmMode === 'short' ? 'short' : 'untilDismissed'
+      for (const a of all) {
+        const idStr = String(a.id)
+        await scheduleAlarmSound(idStr, a.at.getTime(), mode)
+        scheduledSoundIds.push(idStr)
+      }
+    }
   }
   lastScheduledKey = key
 }
@@ -322,11 +337,14 @@ export async function registerAlarmActionHandler(
     if (event.actionId === 'done' && extra?.noteId && extra?.itemId && extra?.date) {
       void onDone({ noteId: String(extra.noteId), itemId: String(extra.itemId), date: String(extra.date) })
       void LocalNotifications.cancel({ notifications: [{ id: event.notification.id }] }).catch(() => {})
+      void stopAlarmSound()
     } else if (event.actionId === 'snooze') {
       void scheduleSnooze(event.notification)
       void LocalNotifications.cancel({ notifications: [{ id: event.notification.id }] }).catch(() => {})
+      void stopAlarmSound()
     } else if (event.actionId === 'dismiss') {
       void LocalNotifications.cancel({ notifications: [{ id: event.notification.id }] }).catch(() => {})
+      void stopAlarmSound()
     }
   })
   return () => {
