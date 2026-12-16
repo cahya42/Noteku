@@ -13,7 +13,7 @@ export default defineConfig({
       manifest: {
         name: 'Noteku',
         short_name: 'Noteku',
-        description: 'Aplikasi catatan rich text, mind map, dan presentasi offline-first.',
+        description: 'Aplikasi catatan rich text dan agenda offline-first.',
         theme_color: '#0f172a',
         background_color: '#0f172a',
         display: 'standalone',
