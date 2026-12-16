@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react'
 import { ArrowLeft, Pin, Tag, Palette, BookOpen, Share2, Printer, Bookmark, Mic, MicOff, Folder, Plus, Wallet, X, Pencil } from 'lucide-react'
+import { nativeStartRecording, nativeStopRecording } from '../lib/nativeAudio'
+import { nativePrintHtml } from '../lib/nativePrint'
 import type { Attachment, Finance, Note, NoteColor } from '../types'
 import { FinanceView } from './FinanceView'
 import { AgendaEditor } from './AgendaEditor'
@@ -127,6 +129,45 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
   }
 
   const handleRecordToggle = async () => {
+    // Di aplikasi native, pakai perekam native agar tidak bergantung pada WebView.
+    const isNative = (window as any).Capacitor?.isNativePlatform?.() === true
+    if (isNative) {
+      if (recording) {
+        setRecording(false)
+        try {
+          const res = await nativeStopRecording()
+          setAttachments((prev) => [...prev, {
+            id: newId(),
+            name: `rekaman-${new Date().toLocaleTimeString('id-ID')}.m4a`,
+            kind: 'audio',
+            dataUrl: res.dataUrl,
+            mime: res.mime,
+            size: res.size,
+            createdAt: Date.now(),
+          }])
+        } catch (e) {
+          const msg = (e as { message?: string } | null)?.message || ''
+          if (msg.includes('permission_denied')) {
+            alert('Izin mikrofon ditolak. Aktifkan izin mikrofon di pengaturan aplikasi.')
+          } else {
+            alert('Gagal mengakses mikrofon: ' + msg)
+          }
+        }
+        return
+      }
+      try {
+        await nativeStartRecording()
+        setRecording(true)
+      } catch (e) {
+        const msg = (e as { message?: string } | null)?.message || ''
+        if (msg.includes('permission_denied')) {
+          alert('Izin mikrofon ditolak. Aktifkan izin mikrofon di pengaturan aplikasi.')
+        } else {
+          alert('Gagal mengakses mikrofon: ' + msg)
+        }
+      }
+      return
+    }
     if (recording) {
       recorderRef.current?.stop()
       setRecording(false)
@@ -173,11 +214,16 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
     }
   }
 
-  const handlePrint = () => {
+  const handlePrint = async () => {
     const titleText = (title.trim() || 'Tanpa judul').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c] as string))
     // Di aplikasi native, window.open bisa membuka jendela yang sulit ditutup.
     const isNative = (window as any).Capacitor?.isNativePlatform?.() === true
-    if (isNative) { window.print(); return }
+    if (isNative) {
+      const titleText = title.trim() || 'Tanpa judul'
+      const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${titleText}</title><style>body{font-family:system-ui,-apple-system,sans-serif;max-width:760px;margin:24px auto;padding:0 20px;color:#111;line-height:1.6}h1{font-size:1.6em;margin-bottom:12px}img{max-width:100%;height:auto}</style></head><body><h1>${titleText}</h1>${contentHtml || ''}</body></html>`
+      try { await nativePrintHtml(html, titleText) } catch { window.print() }
+      return
+    }
     const w = window.open('', '_blank')
     if (!w) { window.print(); return }
     w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${titleText}</title><style>body{font-family:system-ui,-apple-system,sans-serif;max-width:760px;margin:24px auto;padding:0 20px;color:#111;line-height:1.6}h1{font-size:1.6em;margin-bottom:12px}img{max-width:100%;height:auto}@media print{body{margin:0;max-width:none}}</style></head><body><h1>${titleText}</h1>${contentHtml || ''}</body></html>`)
