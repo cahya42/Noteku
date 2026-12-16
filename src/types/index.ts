@@ -33,7 +33,7 @@ export interface AgendaItem {
   doneDates?: string[]
 }
 
-export type AttachmentKind = 'photo' | 'receipt' | 'payment' | 'other'
+export type AttachmentKind = 'photo' | 'receipt' | 'payment' | 'audio' | 'other'
 
 export interface Attachment {
   id: string

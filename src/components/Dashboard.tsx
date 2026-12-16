@@ -88,6 +88,17 @@ export function Dashboard({
   const [menuOpen, setMenuOpen] = useState(false)
   const [templateOpen, setTemplateOpen] = useState(false)
   const [tplList, setTplList] = useState(() => loadTemplates())
+  const [selectMode, setSelectMode] = useState(false)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const toggleSelect = (id: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+  const clearSelection = () => { setSelected(new Set()); setSelectMode(false) }
   const [ownerOpen, setOwnerOpen] = useState(false)
   const [ownerDraft, setOwnerDraft] = useState(owner)
   const [pending, setPending] = useState<{ payload: ImportPayload; fileName: string } | null>(null)
@@ -122,7 +133,9 @@ export function Dashboard({
     return () => window.removeEventListener('noteku:back', onBack)
   }, [calendarOpen, importOpen, ownerOpen, reportOpen, menuOpen, newFolderOpen, pending])
 
-  const reminderOptions = useMemo(() => ({ summaryEnabled, summaryTime }), [summaryEnabled, summaryTime])
+  const [alarmMode, setAlarmMode] = useState<'short' | 'untilDismissed'>(() => (localStorage.getItem('noteku-alarm-mode') === 'short' ? 'short' : 'untilDismissed'))
+  useEffect(() => { localStorage.setItem('noteku-alarm-mode', alarmMode) }, [alarmMode])
+  const reminderOptions = useMemo(() => ({ summaryEnabled, summaryTime, alarmMode }), [summaryEnabled, summaryTime, alarmMode])
   useEffect(() => { void scheduleAgendaReminders(notes, reminderOptions) }, [notes, reminderOptions])
   useEffect(() => {
     const refreshPermission = () => {
@@ -513,6 +526,12 @@ export function Dashboard({
                   <button onClick={() => { setMenuOpen(false); setCalendarOpen(true); void getAlarmPermission().then(setAlarmPermission).catch(() => setAlarmPermission('prompt')) }} className='flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-amber-50 dark:text-amber-100 dark:hover:bg-stone-700'>
                     <CalendarDays className='h-4 w-4 shrink-0' /> Kalender agenda
                   </button>
+                  <div className='my-1 border-t border-stone-100 dark:border-stone-700' />
+                  <p className='px-3 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-stone-400'>Alarm agenda</p>
+                  <button onClick={() => setAlarmMode((m) => (m === 'short' ? 'untilDismissed' : 'short'))} className='flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-amber-50 dark:text-amber-100 dark:hover:bg-stone-700'>
+                    <Bell className='h-4 w-4 shrink-0' /> Mode: {alarmMode === 'short' ? '3 detik' : 'sampai dimatikan'}
+                  </button>
+                  <p className='px-3 pb-2 pt-1 text-xs leading-snug text-stone-400'>Notifikasi tetap tampil sampai dimatikan. Bunyi panjang butuh pengaturan sistem.</p>
                   <button onClick={() => setShowArchived((v) => !v)} className='flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-amber-50 dark:text-amber-100 dark:hover:bg-stone-700'>
                     <Archive className='h-4 w-4 shrink-0' /> <span className='flex-1'>{showArchived ? 'Sembunyikan arsip' : 'Tampilkan arsip'}</span>
                     {archivedCount > 0 && <span className='rounded-full bg-indigo-500 px-1.5 text-[11px] text-white'>{archivedCount}</span>}
@@ -561,6 +580,10 @@ export function Dashboard({
                       <p className='px-3 pb-2 pt-1 text-xs leading-snug text-stone-400'>Catatan disimpan ke Google Drive dan digabung otomatis antar perangkat.</p>
                     </>
                   )}
+                  <div className='my-1 border-t border-stone-100 dark:border-stone-700' />
+                  <button onClick={() => { setMenuOpen(false); setSelectMode((v) => !v); setSelected(new Set()) }} className='flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-amber-50 dark:text-amber-100 dark:hover:bg-stone-700'>
+                    <Check className='h-4 w-4 shrink-0' /> {selectMode ? 'Selesai pilih' : 'Pilih banyak catatan'}
+                  </button>
                   <div className='my-1 border-t border-stone-100 dark:border-stone-700' />
                   <p className='px-3 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-stone-400'>Cadangan manual</p>
                   <button onClick={handlePickFile} className='flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-amber-50 dark:text-amber-100 dark:hover:bg-stone-700'>
@@ -786,21 +809,31 @@ export function Dashboard({
                 </h2>
                 <div className={layout === 'tiles' ? 'grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6' : 'flex flex-col gap-2'}>
                   {pinned.map((n) => (
-                    <NoteCard
-                      key={n.id}
-                      note={n}
-                      layout={layout}
-                      folders={folders}
-                      searchQuery={query}
-                      onOpen={onOpen}
-                      onPin={onPin}
-                      onArchive={onArchive}
-                      onDelete={onDelete}
-                      onMove={onMoveNote}
-                      onAddFolder={onAddFolder}
-                      onRenameFolder={onRenameFolder}
-                      onDeleteFolder={onDeleteFolder}
-                    />
+                    <div key={n.id} className='relative'>
+                      {selectMode && (
+                        <input
+                          type='checkbox'
+                          checked={selected.has(n.id)}
+                          onChange={() => toggleSelect(n.id)}
+                          className='absolute left-2 top-2 z-10 h-4 w-4'
+                          aria-label='Pilih catatan'
+                        />
+                      )}
+                      <NoteCard
+                        note={n}
+                        layout={layout}
+                        folders={folders}
+                        searchQuery={query}
+                        onOpen={selectMode ? () => toggleSelect(n.id) : onOpen}
+                        onPin={onPin}
+                        onArchive={onArchive}
+                        onDelete={onDelete}
+                        onMove={onMoveNote}
+                        onAddFolder={onAddFolder}
+                        onRenameFolder={onRenameFolder}
+                        onDeleteFolder={onDeleteFolder}
+                      />
+                    </div>
                   ))}
                 </div>
               </section>
@@ -815,21 +848,31 @@ export function Dashboard({
                 )}
                 <div className={layout === 'tiles' ? 'grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6' : 'flex flex-col gap-2'}>
                   {others.map((n) => (
-                    <NoteCard
-                      key={n.id}
-                      note={n}
-                      layout={layout}
-                      folders={folders}
-                      searchQuery={query}
-                      onOpen={onOpen}
-                      onPin={onPin}
-                      onArchive={onArchive}
-                      onDelete={onDelete}
-                      onMove={onMoveNote}
-                      onAddFolder={onAddFolder}
-                      onRenameFolder={onRenameFolder}
-                      onDeleteFolder={onDeleteFolder}
-                    />
+                    <div key={n.id} className='relative'>
+                      {selectMode && (
+                        <input
+                          type='checkbox'
+                          checked={selected.has(n.id)}
+                          onChange={() => toggleSelect(n.id)}
+                          className='absolute left-2 top-2 z-10 h-4 w-4'
+                          aria-label='Pilih catatan'
+                        />
+                      )}
+                      <NoteCard
+                        note={n}
+                        layout={layout}
+                        folders={folders}
+                        searchQuery={query}
+                        onOpen={selectMode ? () => toggleSelect(n.id) : onOpen}
+                        onPin={onPin}
+                        onArchive={onArchive}
+                        onDelete={onDelete}
+                        onMove={onMoveNote}
+                        onAddFolder={onAddFolder}
+                        onRenameFolder={onRenameFolder}
+                        onDeleteFolder={onDeleteFolder}
+                      />
+                    </div>
                   ))}
                 </div>
               </section>
@@ -1189,6 +1232,21 @@ export function Dashboard({
               <button onClick={() => void submitImportText()} disabled={!importText.trim() || importBusy} className='flex-1 rounded-xl bg-indigo-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-600 disabled:opacity-50'>{importBusy ? 'Menyimpan…' : 'Simpan catatan'}</button>
             </div>
           </div>
+        </div>
+      )}
+
+      {selectMode && selected.size > 0 && (
+        <div className='fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-2xl bg-white px-4 py-2 shadow-2xl dark:bg-stone-900'>
+          <span className='text-sm font-medium text-stone-700 dark:text-amber-50'>{selected.size} dipilih</span>
+          <button
+            onClick={() => { selected.forEach((id) => void onArchive(id, true)); clearSelection() }}
+            className='rounded-xl bg-slate-100 px-3 py-1.5 text-sm font-medium text-stone-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-amber-50 dark:hover:bg-slate-700'
+          >Arsipkan</button>
+          <button
+            onClick={() => { selected.forEach((id) => void onDelete(id)); clearSelection() }}
+            className='rounded-xl bg-red-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-600'
+          >Hapus</button>
+          <button onClick={clearSelection} className='rounded-xl border border-stone-200 px-3 py-1.5 text-sm font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:text-amber-100 dark:hover:bg-stone-800'>Batal</button>
         </div>
       )}
 

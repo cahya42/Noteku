@@ -25,6 +25,7 @@ export type AlarmPermission = 'granted' | 'denied' | 'prompt'
 export interface ReminderOptions {
   summaryEnabled?: boolean
   summaryTime?: string
+  alarmMode?: 'short' | 'untilDismissed'
 }
 
 export interface AlarmExtra {

@@ -1,10 +1,11 @@
 import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react'
-import { ArrowLeft, Pin, Tag, Palette, BookOpen, Share2, Printer, Bookmark, Folder, Plus, Wallet, X, Pencil } from 'lucide-react'
+import { ArrowLeft, Pin, Tag, Palette, BookOpen, Share2, Printer, Bookmark, Mic, MicOff, Folder, Plus, Wallet, X, Pencil } from 'lucide-react'
 import type { Attachment, Finance, Note, NoteColor } from '../types'
 import { FinanceView } from './FinanceView'
 import { AgendaEditor } from './AgendaEditor'
 import { repeatSummary, isDoneOn, agendaColorHex } from '../lib/agenda'
 import { addTemplate } from '../lib/templates'
+import { newId } from '../lib/db'
 
 const RichTextEditor = lazy(() =>
   import('./RichTextEditor').then((m) => ({ default: m.RichTextEditor }))
@@ -43,6 +44,9 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
   const [tags, setTags] = useState<string[]>(note.tags)
   const [color, setColor] = useState<NoteColor>(note.color)
   const [pinned, setPinned] = useState(note.pinned)
+  const [recording, setRecording] = useState(false)
+  const recorderRef = useRef<MediaRecorder | null>(null)
+  const chunksRef = useRef<Blob[]>([])
   const [attachments, setAttachments] = useState<Attachment[]>(() => {
     const all = note.attachments ?? []
     const docText = `${note.contentHtml ?? ''} ${JSON.stringify(note.content ?? '')}`
@@ -120,6 +124,48 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
     addTemplate({ name: name.trim(), title: title.trim(), contentHtml: contentHtml || '', folder: folder.trim(), tags: [...tags] })
     // eslint-disable-next-line no-alert
     alert('Template tersimpan.')
+  }
+
+  const handleRecordToggle = async () => {
+    if (recording) {
+      recorderRef.current?.stop()
+      setRecording(false)
+      return
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      alert('Perangkat tidak mendukung rekam suara.')
+      return
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const mr = new MediaRecorder(stream)
+      chunksRef.current = []
+      mr.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data) }
+      mr.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop())
+        const blob = new Blob(chunksRef.current, { type: mr.mimeType || 'audio/webm' })
+        const reader = new FileReader()
+        reader.onload = () => {
+          const dataUrl = String(reader.result || '')
+          if (!dataUrl) return
+          setAttachments((prev) => [...prev, {
+            id: newId(),
+            name: `rekaman-${new Date().toLocaleTimeString('id-ID')}.webm`,
+            kind: 'audio',
+            dataUrl,
+            mime: blob.type || 'audio/webm',
+            size: blob.size,
+            createdAt: Date.now(),
+          }])
+        }
+        reader.readAsDataURL(blob)
+      }
+      mr.start()
+      recorderRef.current = mr
+      setRecording(true)
+    } catch {
+      alert('Gagal mengakses mikrofon.')
+    }
   }
 
   const handlePrint = () => {
@@ -278,6 +324,10 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
             <Bookmark className="w-4 h-4" />
             <span className="hidden sm:inline">Template</span>
           </button>
+          <button onClick={() => void handleRecordToggle()} aria-label="Rekam suara" title="Rekam suara" className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-sm font-medium shrink-0 ${recording ? 'bg-red-500 text-white hover:bg-red-600' : 'bg-slate-100 text-stone-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-amber-50 dark:hover:bg-slate-700'}`}>
+            {recording ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+            <span className="hidden sm:inline">{recording ? 'Stop' : 'Rekam'}</span>
+          </button>
           <button onClick={handleShare} aria-label="Bagikan" title="Bagikan" className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-indigo-500 text-white text-sm font-medium hover:bg-indigo-600 shrink-0">
             <Share2 className="w-4 h-4" />
             <span className="hidden sm:inline">{copied ? 'Tersalin' : 'Bagikan'}</span>
@@ -375,6 +425,19 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
                   onAttachmentsChange={setAttachments}
                   onFinanceChange={setFinance}
                 />
+                {attachments.some((a) => a.kind === 'audio') && (
+                  <div className='mt-3 space-y-2'>
+                    <p className='text-xs font-medium text-stone-500 dark:text-stone-400'>Rekaman suara</p>
+                    {attachments.filter((a) => a.kind === 'audio').map((a) => (
+                      <div key={a.id} className='flex items-center gap-2 rounded-xl border border-stone-200 p-2 dark:border-stone-700'>
+                        <audio controls src={a.dataUrl} className='h-8 flex-1' />
+                        <button onClick={() => setAttachments((prev) => prev.filter((x) => x.id !== a.id))} className='rounded-lg p-1 text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800' aria-label='Hapus rekaman'>
+                          <X className='h-4 w-4' />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </Suspense>
