@@ -96,6 +96,7 @@ export function Dashboard({
   const [error, setError] = useState<string | null>(null)
   const [dragOverFolder, setDragOverFolder] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  const keepFileRef = useRef<HTMLInputElement>(null)
   const dark = useUIStore((s) => s.dark)
   const toggleDark = useUIStore((s) => s.toggleDark)
   const summaryEnabled = useUIStore((s) => s.summaryEnabled)
@@ -363,6 +364,36 @@ export function Dashboard({
     fileRef.current?.click()
   }
 
+  const handlePickKeep = () => {
+    setMenuOpen(false)
+    setNotice(null)
+    setError(null)
+    keepFileRef.current?.click()
+  }
+
+  const handleKeepFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setError(null)
+    setBusy(true)
+    try {
+      const text = await file.text()
+      const { parseKeepFile } = await import('../lib/importKeep')
+      const notes = parseKeepFile(text, file.name)
+      let count = 0
+      for (const n of notes) {
+        await onImportText(n.title, n.html, '')
+        count++
+      }
+      setNotice(`${count} catatan dari Google Keep berhasil diimpor.`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Impor Google Keep gagal.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     e.target.value = ''
@@ -540,6 +571,10 @@ export function Dashboard({
                   <button onClick={() => { setMenuOpen(false); setImportOpen(true) }} className='flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-amber-50 dark:text-amber-100 dark:hover:bg-stone-700'>
                     <ClipboardPaste className='h-4 w-4 shrink-0' /> Tempel tulisan / pilih file
                   </button>
+                  <button onClick={handlePickKeep} className='flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-amber-50 dark:text-amber-100 dark:hover:bg-stone-700'>
+                    <Download className='h-4 w-4 shrink-0' /> Impor dari Google Keep
+                  </button>
+                  <p className='px-3 pb-2 pt-1 text-xs leading-snug text-stone-400'>Pilih file ekspor Google Keep (JSON atau HTML dari Google Takeout).</p>
                   <div className='my-1 border-t border-stone-100 dark:border-stone-700' />
                   <p className='px-3 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-stone-400'>Keuangan</p>
                   <button onClick={() => { setMenuOpen(false); setReportOpen(true) }} className='flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-amber-50 dark:text-amber-100 dark:hover:bg-stone-700'>
@@ -567,6 +602,7 @@ export function Dashboard({
                     <FileText className='h-4 w-4 shrink-0' /> Unduh Markdown (baca saja)
                   </button>
                   <input ref={fileRef} type='file' accept='application/json,.json' className='hidden' onChange={handleFile} />
+                  <input ref={keepFileRef} type='file' accept='application/json,.json,text/html,.html' className='hidden' onChange={handleKeepFile} />
                 </div>
               </>
             )}

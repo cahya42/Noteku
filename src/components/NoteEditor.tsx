@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react'
-import { ArrowLeft, Pin, Tag, Palette, BookOpen, Share2, Folder, Plus, Wallet, X, Pencil } from 'lucide-react'
+import { ArrowLeft, Pin, Tag, Palette, BookOpen, Share2, Printer, Folder, Plus, Wallet, X, Pencil } from 'lucide-react'
 import type { Attachment, Finance, Note, NoteColor } from '../types'
 import { FinanceView } from './FinanceView'
 import { AgendaEditor } from './AgendaEditor'
@@ -113,6 +113,16 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
   const isFinanceNote = Boolean(finance)
   const proofCount = attachments.filter((a) => a.kind === 'payment').length
 
+  const handlePrint = () => {
+    const titleText = (title.trim() || 'Tanpa judul').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c] as string))
+    const w = window.open('', '_blank')
+    if (!w) { window.print(); return }
+    w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${titleText}</title><style>body{font-family:system-ui,-apple-system,sans-serif;max-width:760px;margin:24px auto;padding:0 20px;color:#111;line-height:1.6}h1{font-size:1.6em;margin-bottom:12px}img{max-width:100%;height:auto}@media print{body{margin:0;max-width:none}}</style></head><body><h1>${titleText}</h1>${contentHtml || ''}</body></html>`)
+    w.document.close()
+    w.focus()
+    setTimeout(() => { w.print() }, 400)
+  }
+
   const handleShare = async () => {
     const text = `${title.trim() || 'Tanpa judul'}\n\n${(contentHtml || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()}`
     try {
@@ -154,6 +164,15 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
               <ArrowLeft className="h-5 w-5" />
             </button>
             <h1 className="min-w-0 flex-1 truncate text-base font-semibold text-stone-900 dark:text-amber-50 sm:text-lg">{viewTitle}</h1>
+            <button
+              onClick={handlePrint}
+              aria-label="Cetak PDF"
+              title="Cetak / simpan PDF"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-slate-100 px-2.5 sm:px-3 py-2 text-sm font-medium text-stone-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-amber-50 dark:hover:bg-slate-700"
+            >
+              <Printer className="h-4 w-4" />
+              <span className="hidden sm:inline">Cetak</span>
+            </button>
             <button
               onClick={() => { setTab(viewTab); setEditing(true) }}
               aria-label="Edit catatan"
@@ -241,6 +260,10 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
           <button onClick={() => setEditing(false)} aria-label="Mode baca" title="Mode baca" className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-slate-100 text-stone-700 text-sm font-medium hover:bg-slate-200 dark:bg-slate-800 dark:text-amber-50 dark:hover:bg-slate-700 shrink-0">
             <BookOpen className="w-4 h-4" />
             <span className="hidden sm:inline">Mode baca</span>
+          </button>
+          <button onClick={handlePrint} aria-label="Cetak PDF" title="Cetak / simpan PDF" className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-slate-100 text-stone-700 text-sm font-medium hover:bg-slate-200 dark:bg-slate-800 dark:text-amber-50 dark:hover:bg-slate-700 shrink-0">
+            <Printer className="w-4 h-4" />
+            <span className="hidden sm:inline">Cetak</span>
           </button>
           <button onClick={handleShare} aria-label="Bagikan" title="Bagikan" className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-indigo-500 text-white text-sm font-medium hover:bg-indigo-600 shrink-0">
             <Share2 className="w-4 h-4" />
