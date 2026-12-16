@@ -4,7 +4,7 @@ import { Capacitor } from '@capacitor/core'
 import {
   Plus, Search, Moon, Sun, Upload, Download, FileText,
   AlertTriangle, Folder, Tag, X, Menu, UserRound, Cloud,
-  LayoutGrid, Rows3, AlignJustify, ClipboardPaste, FileUp, Check, BarChart3, Bell, Lock, KeyRound, Archive, CalendarDays, ChevronLeft, ChevronRight, Trash2,
+  LayoutGrid, Rows3, AlignJustify, ClipboardPaste, FileUp, Check, BarChart3, Bell, Lock, KeyRound, Archive, CalendarDays, ChevronLeft, ChevronRight, Trash2, Bookmark,
 } from 'lucide-react'
 import { NoteCard } from './NoteCard'
 import { QuickComposer } from './QuickComposer'
@@ -14,6 +14,7 @@ import { useUIStore } from '../store/useStore'
 import { exportJSON, readImportFile, noteToMarkdown } from '../lib/export'
 import { sameOwner } from '../lib/owner'
 import { importedTextToNote } from '../lib/importText'
+import { loadTemplates, removeTemplate } from '../lib/templates'
 import type { NoteLayout } from '../store/useStore'
 import { financeEntries, financeDueItems } from './NoteMediaPanel'
 import { scheduleAgendaReminders, getAlarmPermission, requestAlarmPermission, sendTestAlarm, getUpcomingAlarms } from '../lib/reminders'
@@ -85,6 +86,8 @@ export function Dashboard({
   const [showArchived, setShowArchived] = useState(false)
   const [sort, setSort] = useState<NoteSort>('updated')
   const [menuOpen, setMenuOpen] = useState(false)
+  const [templateOpen, setTemplateOpen] = useState(false)
+  const [tplList, setTplList] = useState(() => loadTemplates())
   const [ownerOpen, setOwnerOpen] = useState(false)
   const [ownerDraft, setOwnerDraft] = useState(owner)
   const [pending, setPending] = useState<{ payload: ImportPayload; fileName: string } | null>(null)
@@ -107,6 +110,7 @@ export function Dashboard({
     const onBack = () => {
       if (calendarOpen) { setCalendarOpen(false); return }
       if (importOpen) { setImportOpen(false); return }
+      if (templateOpen) { setTemplateOpen(false); return }
       if (ownerOpen) { setOwnerOpen(false); return }
       if (reportOpen) { setReportOpen(false); return }
       if (menuOpen) { setMenuOpen(false); return }
@@ -575,6 +579,9 @@ export function Dashboard({
                     <Download className='h-4 w-4 shrink-0' /> Impor dari Google Keep
                   </button>
                   <p className='px-3 pb-2 pt-1 text-xs leading-snug text-stone-400'>Pilih file ekspor Google Keep (JSON atau HTML dari Google Takeout).</p>
+                                      <button onClick={() => { setMenuOpen(false); setTplList(loadTemplates()); setTemplateOpen(true) }} className='flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-amber-50 dark:text-amber-100 dark:hover:bg-stone-700'>
+                    <Bookmark className='h-4 w-4 shrink-0' /> Catatan dari template
+                  </button>
                   <div className='my-1 border-t border-stone-100 dark:border-stone-700' />
                   <p className='px-3 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-stone-400'>Keuangan</p>
                   <button onClick={() => { setMenuOpen(false); setReportOpen(true) }} className='flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-amber-50 dark:text-amber-100 dark:hover:bg-stone-700'>
@@ -608,6 +615,17 @@ export function Dashboard({
             )}
           </div>
           <h1 className='truncate text-lg font-bold sm:text-xl'>Noteku</h1>
+          {google.configured && google.email && (
+            <button
+              onClick={google.onSyncNow}
+              disabled={google.status === 'syncing'}
+              title={google.status === 'error' ? (google.error ?? 'Sinkron gagal.') : google.lastSync ? `Tersinkron ${new Date(google.lastSync).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' })}` : 'Sinkron sekarang'}
+              className='inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-slate-100 px-2.5 py-2 text-sm font-medium text-stone-700 hover:bg-slate-200 disabled:opacity-50 dark:bg-slate-800 dark:text-amber-50 dark:hover:bg-slate-700'
+            >
+              <Cloud className={`h-4 w-4 ${google.status === 'error' ? 'text-red-500' : google.status === 'syncing' ? 'text-indigo-500' : 'text-emerald-500'}`} />
+              <span className='hidden sm:inline'>{google.status === 'syncing' ? 'Menyinkronkan…' : google.status === 'error' ? 'Gagal' : 'Sinkron'}</span>
+            </button>
+          )}
           <div className='min-w-0 flex-1' />
         </div>
       </header>
@@ -1107,6 +1125,44 @@ export function Dashboard({
                 />
               )}
               <span className='text-stone-400'>Notifikasi berisi agenda hari itu.</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {templateOpen && (
+        <div className='fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 p-4' role='dialog' aria-modal='true' aria-label='Catatan dari template'>
+          <div className='max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl dark:bg-stone-900'>
+            <div className='mb-1 flex items-start gap-3'>
+              <h2 className='flex-1 text-lg font-semibold text-stone-900 dark:text-amber-50'>Catatan dari template</h2>
+              <button onClick={() => setTemplateOpen(false)} aria-label='Tutup' className='rounded-lg p-1 text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800'><X className='h-5 w-5' /></button>
+            </div>
+            <p className='mb-4 text-sm leading-snug text-stone-500 dark:text-stone-400'>Pilih template untuk membuat catatan baru.</p>
+                            {tplList.length === 0 ? (
+              <p className='text-sm text-stone-400'>Belum ada template. Simpan catatan sebagai template dari editor.</p>
+            ) : (
+              <ul className='space-y-2'>
+                {tplList.map((t) => (
+                  <li key={t.id} className='flex items-center gap-2 rounded-xl border border-stone-200 p-3 dark:border-stone-700'>
+                    <div className='min-w-0 flex-1'>
+                      <p className='truncate text-sm font-medium text-stone-900 dark:text-amber-50'>{t.name}</p>
+                      <p className='truncate text-xs text-stone-400'>{t.title || 'Tanpa judul'}</p>
+                    </div>
+                    <button
+                      onClick={() => { void onQuickCreate(t.title || 'Catatan baru', t.contentHtml, 'default' as any, t.folder, false); setTemplateOpen(false) }}
+                      className='rounded-lg bg-indigo-500 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-600'
+                    >Pakai</button>
+                    <button
+                      onClick={() => { removeTemplate(t.id); setTplList(loadTemplates()) }}
+                      className='rounded-lg border border-stone-200 px-2 py-1.5 text-xs text-stone-500 hover:bg-stone-50 dark:border-stone-700 dark:hover:bg-stone-800'
+                      aria-label='Hapus template'
+                    ><Trash2 className='h-3.5 w-3.5' /></button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className='mt-4 flex justify-end'>
+              <button onClick={() => setTemplateOpen(false)} className='rounded-xl border border-stone-200 px-4 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:text-amber-100 dark:hover:bg-stone-800'>Tutup</button>
             </div>
           </div>
         </div>

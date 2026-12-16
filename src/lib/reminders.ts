@@ -174,6 +174,7 @@ async function ensureSetup() {
           actions: [
             { id: 'done', title: 'Tandai selesai' },
             { id: 'snooze', title: 'Tunda 10 menit' },
+            { id: 'dismiss', title: 'Matikan alarm' },
           ],
         },
       ],
@@ -217,7 +218,7 @@ async function scheduleNative(notes: Note[], options: ReminderOptions) {
         body: a.body,
         channelId: CHANNEL_ID,
         foreground: true,
-        autoCancel: true,
+        autoCancel: false,
         ...(a.extra ? { actionTypeId: ACTION_TYPE, extra: a.extra } : {}),
         isExactNotification: exact,
         schedule: { at: a.at, allowWhileIdle: true },
@@ -319,8 +320,12 @@ export async function registerAlarmActionHandler(
     const extra = (event.notification as { extra?: Partial<AlarmExtra> } | undefined)?.extra
     if (event.actionId === 'done' && extra?.noteId && extra?.itemId && extra?.date) {
       void onDone({ noteId: String(extra.noteId), itemId: String(extra.itemId), date: String(extra.date) })
+      void LocalNotifications.cancel({ notifications: [{ id: event.notification.id }] }).catch(() => {})
     } else if (event.actionId === 'snooze') {
       void scheduleSnooze(event.notification)
+      void LocalNotifications.cancel({ notifications: [{ id: event.notification.id }] }).catch(() => {})
+    } else if (event.actionId === 'dismiss') {
+      void LocalNotifications.cancel({ notifications: [{ id: event.notification.id }] }).catch(() => {})
     }
   })
   return () => {
@@ -341,7 +346,7 @@ async function scheduleSnooze(notification: LocalNotificationSchema) {
           body: notification.body ?? '',
           channelId: CHANNEL_ID,
           foreground: true,
-          autoCancel: true,
+          autoCancel: false,
           ...(extra ? { actionTypeId: ACTION_TYPE, extra } : {}),
           isExactNotification: await exactAllowed(),
           schedule: { at: new Date(Date.now() + SNOOZE_MS), allowWhileIdle: true },
@@ -370,7 +375,7 @@ export async function sendTestAlarm(): Promise<'sent' | 'denied' | 'error'> {
             body,
             channelId: CHANNEL_ID,
             foreground: true,
-            autoCancel: true,
+            autoCancel: false,
             isExactNotification: await exactAllowed(),
             schedule: { at: new Date(Date.now() + TEST_DELAY_MS), allowWhileIdle: true },
           },
