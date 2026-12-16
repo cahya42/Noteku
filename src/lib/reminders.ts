@@ -5,7 +5,7 @@ import type { AgendaRepeat, Note } from '../types'
 import { addDaysStr, isDoneOn, listOccurrenceDates, occursOnDate, toDateStr, todayStr } from './agenda'
 import { scheduleAlarmSound, cancelAlarmSound, stopAlarmSound, isNativeAlarmSound } from './alarmSound'
 
-const CHANNEL_ID = 'agenda'
+const CHANNEL_ID = 'agenda-silent-v2'
 const ACTION_TYPE = 'AGENDA_ALARM'
 const TEST_ALARM_ID = 2147483647
 const TEST_DELAY_MS = 5000
@@ -40,7 +40,15 @@ export interface UpcomingAlarm {
   at: Date
 }
 
-let scheduledSoundIds: string[] = []
+const SOUND_IDS_KEY = 'noteku-scheduled-sound-ids'
+let scheduledSoundIds: string[] = (() => {
+  try {
+    const raw = localStorage.getItem(SOUND_IDS_KEY)
+    return raw ? (JSON.parse(raw) as string[]) : []
+  } catch {
+    return []
+  }
+})()
 let webTimers: number[] = []
 let webNotes: Note[] = []
 let webOptions: ReminderOptions = {}
@@ -215,6 +223,7 @@ async function scheduleNative(notes: Note[], options: ReminderOptions) {
   if (isNativeAlarmSound()) {
     await Promise.all(scheduledSoundIds.map((id) => cancelAlarmSound(id))).catch(() => {})
     scheduledSoundIds = []
+    localStorage.removeItem(SOUND_IDS_KEY)
   }
   if (all.length > 0) {
     const exact = await exactAllowed()
@@ -239,6 +248,7 @@ async function scheduleNative(notes: Note[], options: ReminderOptions) {
         await scheduleAlarmSound(idStr, a.at.getTime(), mode)
         scheduledSoundIds.push(idStr)
       }
+      localStorage.setItem(SOUND_IDS_KEY, JSON.stringify(scheduledSoundIds))
     }
   }
   lastScheduledKey = key
@@ -318,6 +328,13 @@ export async function requestAlarmPermission(): Promise<AlarmPermission> {
         }
       } catch {
         // Pengaturan alarm tepat tidak tersedia di perangkat ini.
+      }
+      // Minta izin alarm tepat untuk layanan bunyi (Android 12+).
+      try {
+        const { requestExactAlarmPermission } = await import('./alarmSound')
+        await requestExactAlarmPermission()
+      } catch {
+        // Abaikan jika tidak tersedia.
       }
     }
     return state
