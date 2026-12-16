@@ -1,25 +1,48 @@
 import { Capacitor } from '@capacitor/core'
 import { LocalNotifications } from '@capacitor/local-notifications'
+import type { LocalNotificationSchema } from '@capacitor/local-notifications'
 import type { AgendaRepeat, Note } from '../types'
+import { addDaysStr, isDoneOn, listOccurrenceDates, occursOnDate, toDateStr, todayStr } from './agenda'
 
 const CHANNEL_ID = 'agenda'
 const SOUND = 'agenda_alarm.wav'
+const ACTION_TYPE = 'AGENDA_ALARM'
 const TEST_ALARM_ID = 2147483647
 const TEST_DELAY_MS = 5000
+const SNOOZE_MS = 10 * 60 * 1000
+const SUMMARY_DAYS = 14
 
 /** Batas jumlah alarm terjadwal sekaligus agar aman di Android. */
-const MAX_ALARMS = 450
+const MAX_ALARMS = 420
 const REPEAT_LIMITS: Record<AgendaRepeat, number> = {
-  daily: 120, // 4 bulan ke depan, diperpanjang tiap aplikasi dibuka
-  weekly: 52, // 1 tahun
-  monthly: 24, // 2 tahun
+  daily: 180, // 6 bulan, diperpanjang berkala
+  weekly: 104, // 2 tahun
+  monthly: 36, // 3 tahun
 }
 
 export type AlarmPermission = 'granted' | 'denied' | 'prompt'
 
+export interface ReminderOptions {
+  summaryEnabled?: boolean
+  summaryTime?: string
+}
+
+export interface AlarmExtra {
+  noteId: string
+  itemId: string
+  date: string
+}
+
+export interface UpcomingAlarm {
+  title: string
+  body: string
+  at: Date
+}
+
 let webTimers: number[] = []
 let webNotes: Note[] = []
-let channelReady = false
+let webOptions: ReminderOptions = {}
+let setupReady = false
 let lastScheduledKey = ''
 let scheduleChain: Promise<void> = Promise.resolve()
 
@@ -39,81 +62,99 @@ interface AlarmEntry {
   title: string
   body: string
   at: Date
+  extra?: AlarmExtra
 }
 
-/** Waktu kemunculan ke-n dari alarm berulang, dengan tanggal awal sebagai acuan. */
-function addOccurrence(first: Date, repeat: AgendaRepeat, n: number): Date {
-  const hours = first.getHours()
-  const minutes = first.getMinutes()
-  if (repeat === 'daily') {
-    return new Date(first.getFullYear(), first.getMonth(), first.getDate() + n, hours, minutes)
-  }
-  if (repeat === 'weekly') {
-    return new Date(first.getFullYear(), first.getMonth(), first.getDate() + 7 * n, hours, minutes)
-  }
-  const target = new Date(first.getFullYear(), first.getMonth() + n, 1, hours, minutes)
-  const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate()
-  target.setDate(Math.min(first.getDate(), lastDay))
-  return target
-}
-
-function dateStrOf(d: Date) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-
-function collectAlarms(notes: Note[], now = Date.now()): AlarmEntry[] {
+function alarmBaseTime(notes: Note[], now = Date.now()): AlarmEntry[] {
   const out: AlarmEntry[] = []
   for (const note of notes) {
     for (const item of note.agenda ?? []) {
       if (item.alarmMinutes == null) continue
       const offsetMs = item.alarmMinutes * 60_000
-      const base = item.time
-        ? new Date(`${item.date}T${item.time}:00`)
-        : new Date(`${item.date}T09:00:00`)
-      if (Number.isNaN(base.getTime())) continue
-      const body = `${note.title || 'Tanpa judul'} · ${item.date}${item.time ? ' ' + item.time : ''}`
+      const timeStr = item.time || item.alarmTime || '09:00'
+      const first = new Date(`${item.date}T${timeStr}:00`)
+      if (Number.isNaN(first.getTime())) continue
+      const noteTitle = note.title || 'Tanpa judul'
       if (!item.repeat) {
         if (item.kind === 'task' && item.done) continue
-        const firstTime = base.getTime() - offsetMs
-        if (firstTime <= now) continue
-        out.push({ id: alarmId(item.id), title: item.text, body, at: new Date(firstTime) })
+        const alarmAt = first.getTime() - offsetMs
+        if (alarmAt <= now) continue
+        out.push({
+          id: alarmId(item.id),
+          title: item.text,
+          body: `${noteTitle} · ${item.date}${item.time ? ' ' + item.time : ''}`,
+          at: new Date(alarmAt),
+          extra: { noteId: note.id, itemId: item.id, date: item.date },
+        })
         continue
       }
-      // Agenda berulang: status selesai hanya berlaku untuk tanggal tertentu di doneDates.
-      let n = 0
-      if (base.getTime() - offsetMs <= now) {
-        const elapsed = now + offsetMs - base.getTime()
-        if (item.repeat === 'daily') n = Math.max(0, Math.floor(elapsed / (24 * 60 * 60 * 1000)))
-        else if (item.repeat === 'weekly') n = Math.max(0, Math.floor(elapsed / (7 * 24 * 60 * 60 * 1000)))
-        else {
-          const today = new Date(now)
-          n = Math.max(0, (today.getFullYear() - base.getFullYear()) * 12 + (today.getMonth() - base.getMonth()) - 1)
-        }
-        while (addOccurrence(base, item.repeat, n).getTime() - offsetMs <= now) n++
-      }
       const limit = REPEAT_LIMITS[item.repeat]
+      const fromDate = toDateStr(new Date(now + offsetMs))
+      const dates = listOccurrenceDates(item, fromDate, limit * 2)
       let added = 0
-      for (let i = 0; added < limit && i < limit * 2; i++) {
-        const eventAt = addOccurrence(base, item.repeat, n + i)
-        const alarmAt = new Date(eventAt.getTime() - offsetMs)
-        if (alarmAt.getTime() <= now) continue
-        if (item.kind === 'task' && item.doneDates?.includes(dateStrOf(eventAt))) continue
+      for (const d of dates) {
+        if (added >= limit) break
+        if (item.kind === 'task' && isDoneOn(item, d)) continue
+        const eventAt = new Date(`${d}T${timeStr}:00`)
+        if (Number.isNaN(eventAt.getTime())) continue
+        const alarmAt = eventAt.getTime() - offsetMs
+        if (alarmAt <= now) continue
         out.push({
-          id: alarmId(`${item.id}#${eventAt.getTime()}`),
+          id: alarmId(`${item.id}#${d}`),
           title: item.text,
-          body,
-          at: alarmAt,
+          body: `${noteTitle} · ${d}${item.time ? ' ' + item.time : ''}`,
+          at: new Date(alarmAt),
+          extra: { noteId: note.id, itemId: item.id, date: d },
         })
         added++
       }
     }
   }
+  return out
+}
+
+function collectAlarms(notes: Note[], now = Date.now()): AlarmEntry[] {
+  const out = alarmBaseTime(notes, now)
   out.sort((a, b) => a.at.getTime() - b.at.getTime())
   return out.slice(0, MAX_ALARMS)
 }
 
-async function ensureChannel() {
-  if (channelReady) return
+function collectSummaries(notes: Note[], options: ReminderOptions, now = Date.now()): AlarmEntry[] {
+  if (!options.summaryEnabled) return []
+  const timeStr = /^\d{2}:\d{2}$/.test(options.summaryTime ?? '') ? options.summaryTime! : '07:00'
+  const out: AlarmEntry[] = []
+  const today = todayStr()
+  for (let i = 0; i < SUMMARY_DAYS; i++) {
+    const ds = addDaysStr(today, i)
+    const at = new Date(`${ds}T${timeStr}:00`)
+    if (Number.isNaN(at.getTime()) || at.getTime() <= now) continue
+    const lines: string[] = []
+    for (const note of notes) {
+      for (const item of note.agenda ?? []) {
+        if (!occursOnDate(item, ds)) continue
+        if (item.kind === 'task' && isDoneOn(item, ds)) continue
+        lines.push(`${item.time ? item.time + ' ' : ''}${item.text}`)
+      }
+    }
+    if (lines.length === 0) continue
+    const shown = lines.slice(0, 4).join(', ') + (lines.length > 4 ? `, +${lines.length - 4} lagi` : '')
+    out.push({
+      id: alarmId(`summary#${ds}`),
+      title: i === 0 ? 'Agenda hari ini' : `Agenda ${ds}`,
+      body: shown,
+      at,
+    })
+  }
+  return out
+}
+
+/** Daftar alarm agenda mendatang untuk ditampilkan di kalender. */
+export function getUpcomingAlarms(notes: Note[], limit = 5): UpcomingAlarm[] {
+  return alarmBaseTime(notes).slice(0, limit).map((a) => ({ title: a.title, body: a.body, at: a.at }))
+}
+
+async function ensureSetup() {
+  if (setupReady) return
   await LocalNotifications.createChannel({
     id: CHANNEL_ID,
     name: 'Alarm agenda',
@@ -125,36 +166,59 @@ async function ensureChannel() {
     lightColor: '#6366F1',
     visibility: 1,
   })
-  channelReady = true
+  try {
+    await LocalNotifications.registerActionTypes({
+      types: [
+        {
+          id: ACTION_TYPE,
+          actions: [
+            { id: 'done', title: 'Tandai selesai' },
+            { id: 'snooze', title: 'Tunda 10 menit' },
+          ],
+        },
+      ],
+    })
+  } catch (err) {
+    console.error('Gagal mendaftarkan aksi notifikasi', err)
+  }
+  setupReady = true
 }
 
-async function scheduleNative(notes: Note[]) {
+async function exactAllowed(): Promise<boolean> {
+  try {
+    const setting = await LocalNotifications.checkExactNotificationSetting()
+    return setting.exact_alarm === 'granted'
+  } catch {
+    return false
+  }
+}
+
+async function scheduleNative(notes: Note[], options: ReminderOptions) {
   const alarms = collectAlarms(notes)
-  const key = JSON.stringify(alarms.map((a) => [a.id, a.at.getTime(), a.title, a.body]))
+  const summaries = collectSummaries(notes, options)
+  const all = [...alarms, ...summaries].sort((a, b) => a.at.getTime() - b.at.getTime())
+  const key = JSON.stringify(
+    all.map((a) => [a.id, a.at.getTime(), a.title, a.body, a.extra?.noteId, a.extra?.date]),
+  )
   if (key === lastScheduledKey) return
-  await ensureChannel()
+  await ensureSetup()
   const pending = await LocalNotifications.getPending()
   if (pending.notifications.length > 0) {
     await LocalNotifications.cancel({
       notifications: pending.notifications.map((n) => ({ id: n.id })),
     })
   }
-  if (alarms.length > 0) {
-    let exact = true
-    try {
-      const setting = await LocalNotifications.checkExactNotificationSetting()
-      exact = setting.exact_alarm === 'granted'
-    } catch {
-      exact = false
-    }
+  if (all.length > 0) {
+    const exact = await exactAllowed()
     await LocalNotifications.schedule({
-      notifications: alarms.map((a) => ({
+      notifications: all.map((a) => ({
         id: a.id,
         title: a.title,
         body: a.body,
         channelId: CHANNEL_ID,
         foreground: true,
         autoCancel: true,
+        ...(a.extra ? { actionTypeId: ACTION_TYPE, extra: a.extra } : {}),
         isExactNotification: exact,
         schedule: { at: a.at, allowWhileIdle: true },
       })),
@@ -170,7 +234,9 @@ function scheduleWebReminders(notes: Note[]) {
   if (typeof window === 'undefined' || !('Notification' in window)) return
   const now = Date.now()
   const maxDelay = 7 * 24 * 60 * 60 * 1000
-  for (const a of collectAlarms(notes, now)) {
+  const alarms = collectAlarms(notes, now)
+  const summaries = collectSummaries(notes, webOptions, now)
+  for (const a of [...alarms, ...summaries].sort((x, y) => x.at.getTime() - y.at.getTime())) {
     const delay = a.at.getTime() - now
     if (delay <= 0 || delay > maxDelay) continue
     const timer = window.setTimeout(() => {
@@ -188,11 +254,12 @@ function scheduleWebReminders(notes: Note[]) {
  * Di APK memakai notifikasi lokal Android (tetap berbunyi walau aplikasi ditutup).
  * Di browser memakai Notification web selama halaman terbuka.
  */
-export function scheduleAgendaReminders(notes: Note[]): Promise<void> {
+export function scheduleAgendaReminders(notes: Note[], options: ReminderOptions = {}): Promise<void> {
   if (typeof window === 'undefined') return Promise.resolve()
+  webOptions = options
   if (isNative()) {
     scheduleChain = scheduleChain
-      .then(() => scheduleNative(notes))
+      .then(() => scheduleNative(notes, options))
       .catch((err) => {
         console.error('Gagal menjadwalkan alarm agenda', err)
       })
@@ -226,7 +293,7 @@ export async function requestAlarmPermission(): Promise<AlarmPermission> {
   if (isNative()) {
     const state = await requestNativeDisplayPermission()
     if (state === 'granted') {
-      await ensureChannel().catch(() => {})
+      await ensureSetup().catch(() => {})
       try {
         const exact = await LocalNotifications.checkExactNotificationSetting()
         if (exact.exact_alarm !== 'granted') {
@@ -243,6 +310,49 @@ export async function requestAlarmPermission(): Promise<AlarmPermission> {
   return result === 'granted' ? 'granted' : result === 'denied' ? 'denied' : 'prompt'
 }
 
+/** Daftarkan aksi "Tandai selesai" dan "Tunda 10 menit" dari notifikasi alarm. */
+export async function registerAlarmActionHandler(
+  onDone: (extra: AlarmExtra) => void | Promise<void>,
+): Promise<() => void> {
+  if (!isNative()) return () => {}
+  const handle = await LocalNotifications.addListener('localNotificationActionPerformed', (event) => {
+    const extra = (event.notification as { extra?: Partial<AlarmExtra> } | undefined)?.extra
+    if (event.actionId === 'done' && extra?.noteId && extra?.itemId && extra?.date) {
+      void onDone({ noteId: String(extra.noteId), itemId: String(extra.itemId), date: String(extra.date) })
+    } else if (event.actionId === 'snooze') {
+      void scheduleSnooze(event.notification)
+    }
+  })
+  return () => {
+    void handle.remove()
+  }
+}
+
+async function scheduleSnooze(notification: LocalNotificationSchema) {
+  try {
+    if ((await requestNativeDisplayPermission()) !== 'granted') return
+    await ensureSetup()
+    const extra = (notification as { extra?: AlarmExtra }).extra
+    await LocalNotifications.schedule({
+      notifications: [
+        {
+          id: alarmId(`snooze#${Date.now()}#${Math.random()}`),
+          title: notification.title ?? 'Alarm agenda',
+          body: notification.body ?? '',
+          channelId: CHANNEL_ID,
+          foreground: true,
+          autoCancel: true,
+          ...(extra ? { actionTypeId: ACTION_TYPE, extra } : {}),
+          isExactNotification: await exactAllowed(),
+          schedule: { at: new Date(Date.now() + SNOOZE_MS), allowWhileIdle: true },
+        },
+      ],
+    })
+  } catch (err) {
+    console.error('Gagal menunda alarm', err)
+  }
+}
+
 /** Kirim notifikasi alarm percobaan beberapa detik kemudian. */
 export async function sendTestAlarm(): Promise<'sent' | 'denied' | 'error'> {
   try {
@@ -251,14 +361,7 @@ export async function sendTestAlarm(): Promise<'sent' | 'denied' | 'error'> {
     if (isNative()) {
       const state = await requestNativeDisplayPermission()
       if (state !== 'granted') return 'denied'
-      await ensureChannel()
-      let exact = true
-      try {
-        const setting = await LocalNotifications.checkExactNotificationSetting()
-        exact = setting.exact_alarm === 'granted'
-      } catch {
-        exact = false
-      }
+      await ensureSetup()
       await LocalNotifications.schedule({
         notifications: [
           {
@@ -268,7 +371,7 @@ export async function sendTestAlarm(): Promise<'sent' | 'denied' | 'error'> {
             channelId: CHANNEL_ID,
             foreground: true,
             autoCancel: true,
-            isExactNotification: exact,
+            isExactNotification: await exactAllowed(),
             schedule: { at: new Date(Date.now() + TEST_DELAY_MS), allowWhileIdle: true },
           },
         ],

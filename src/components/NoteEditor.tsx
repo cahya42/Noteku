@@ -3,7 +3,7 @@ import { ArrowLeft, Pin, Tag, Palette, Presentation, Folder, Plus, Wallet, X, Pe
 import type { Attachment, Finance, Note, NoteColor } from '../types'
 import { FinanceView } from './FinanceView'
 import { AgendaEditor } from './AgendaEditor'
-import { repeatLabel, isDoneOn } from '../lib/agenda'
+import { repeatSummary, isDoneOn, agendaColorHex } from '../lib/agenda'
 
 const RichTextEditor = lazy(() =>
   import('./RichTextEditor').then((m) => ({ default: m.RichTextEditor }))
@@ -180,13 +180,13 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
                 {agenda.map((a) => {
                   const done = isDoneOn(a, a.date)
                   return (
-                    <li key={a.id} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-900/40">
+                    <li key={a.id} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-900/40" style={{ borderLeft: `4px solid ${agendaColorHex(a.color)}` }}>
                       {a.kind === 'task' && (
                         <input type="checkbox" checked={done} readOnly className="h-4 w-4" />
                       )}
                       <div className="min-w-0 flex-1">
                         <p className={`text-sm ${done ? 'line-through text-stone-400' : 'text-stone-800 dark:text-amber-50'}`}>{a.text}</p>
-                        <p className="text-xs text-stone-500 dark:text-stone-400">{a.kind === 'task' ? 'Tugas' : 'Acara'} · {a.date}{a.time ? ` ${a.time}` : ''}{a.alarmMinutes != null ? ` · alarm ${a.alarmMinutes} mnt` : ''}{a.repeat ? ` · ${repeatLabel(a.repeat)}` : ''}</p>
+                        <p className="text-xs text-stone-500 dark:text-stone-400">{a.kind === 'task' ? 'Tugas' : 'Acara'} · {a.date}{a.time ? ` ${a.time}` : ''}{a.alarmMinutes != null ? ` · alarm ${a.alarmMinutes} mnt${!a.time && a.alarmTime ? ` pukul ${a.alarmTime}` : ''}` : ''}{a.repeat ? ` · ${repeatSummary(a)}` : ''}</p>
                       </div>
                     </li>
                   )

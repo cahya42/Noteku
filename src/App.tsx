@@ -9,6 +9,8 @@ import { getOwner, setOwner as saveOwner } from './lib/owner'
 import type { ImportPayload } from './lib/export'
 import { plainTextToHtml } from './lib/text'
 import { getPinSalt, hasPin, setPin, verifyPin } from './lib/pin'
+import { markDoneOn } from './lib/agenda'
+import { registerAlarmActionHandler } from './lib/reminders'
 
 const NoteEditor = lazy(() =>
   import('./components/NoteEditor').then((m) => ({ default: m.NoteEditor }))
@@ -84,6 +86,27 @@ export default function App() {
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark)
   }, [dark])
+
+  // Aksi "Tandai selesai" dari notifikasi alarm: tandai kemunculan tanggal itu saja.
+  useEffect(() => {
+    let cleanup: (() => void) | null = null
+    let cancelled = false
+    void registerAlarmActionHandler(async ({ noteId, itemId, date }) => {
+      const note = await db.notes.get(noteId)
+      if (!note) return
+      const agenda = (note.agenda ?? []).map((it) => (it.id === itemId ? markDoneOn(it, date) : it))
+      await updateNote(noteId, { agenda })
+    })
+      .then((fn) => {
+        if (cancelled) fn()
+        else cleanup = fn
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+      cleanup?.()
+    }
+  }, [updateNote])
 
   const openNote = notes.find((n) => n.id === openId)
 

@@ -5,18 +5,29 @@ export type AgendaKind = 'task' | 'event'
 
 export type AgendaRepeat = 'daily' | 'weekly' | 'monthly'
 
+export type AgendaColor = 'indigo' | 'emerald' | 'amber' | 'rose' | 'sky' | 'slate'
+
 export interface AgendaItem {
   id: string
   text: string
   kind: AgendaKind
   /** yyyy-mm-dd */
   date: string
-  /** HH:mm, opsional */
+  /** HH:mm, opsional (waktu acara) */
   time?: string
   /** Menit sebelum waktu acara untuk alarm. Tanpa nilai = tanpa alarm. */
   alarmMinutes?: number
+  /** HH:mm, jam alarm bila item tidak memiliki jam acara. Default 09:00. */
+  alarmTime?: string
   /** Pengulangan agenda/alarm. Tanpa nilai = sekali saja. */
   repeat?: AgendaRepeat
+  /** Interval pengulangan, default 1. */
+  repeatEvery?: number
+  /** Hari pengulangan mingguan, 0 = Minggu ... 6 = Sabtu. Kosong = sesuai tanggal awal. */
+  repeatDays?: number[]
+  /** Batas akhir pengulangan (yyyy-mm-dd), inklusif. */
+  repeatUntil?: string
+  color?: AgendaColor
   done?: boolean
   /** Tanggal (yyyy-mm-dd) kemunculan yang sudah selesai untuk agenda berulang. */
   doneDates?: string[]

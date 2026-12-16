@@ -9,6 +9,10 @@ interface UIState {
   toggleDark: () => void
   layout: NoteLayout
   setLayout: (v: NoteLayout) => void
+  summaryEnabled: boolean
+  setSummaryEnabled: (v: boolean) => void
+  summaryTime: string
+  setSummaryTime: (v: string) => void
 }
 
 export const useUIStore = create<UIState>()(
@@ -19,6 +23,10 @@ export const useUIStore = create<UIState>()(
       toggleDark: () => set((s) => ({ dark: !s.dark })),
       layout: 'tiles',
       setLayout: (v) => set({ layout: v }),
+      summaryEnabled: false,
+      setSummaryEnabled: (v) => set({ summaryEnabled: v }),
+      summaryTime: '07:00',
+      setSummaryTime: (v) => set({ summaryTime: v }),
     }),
     { name: 'noteku-ui' }
   )
