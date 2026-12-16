@@ -133,7 +133,7 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
       return
     }
     if (!navigator.mediaDevices?.getUserMedia) {
-      alert('Perangkat tidak mendukung rekam suara.')
+      alert('Perangkat/WebView tidak mendukung rekam suara. Perbarui Android System WebView.')
       return
     }
     try {
@@ -163,8 +163,13 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
       mr.start()
       recorderRef.current = mr
       setRecording(true)
-    } catch {
-      alert('Gagal mengakses mikrofon.')
+    } catch (e) {
+      const name = (e as { name?: string } | null)?.name
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
+        alert('Izin mikrofon ditolak. Aktifkan izin mikrofon di pengaturan aplikasi.')
+      } else {
+        alert('Gagal mengakses mikrofon.')
+      }
     }
   }
 
