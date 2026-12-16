@@ -29,6 +29,11 @@ class AlarmSoundService : Service() {
     }
 
     private fun playSound() {
+        // Lepaskan player lama agar tidak bocor saat alarm baru masuk.
+        handler.removeCallbacksAndMessages(null)
+        try { mediaPlayer?.stop() } catch (_: Exception) {}
+        mediaPlayer?.release()
+        mediaPlayer = null
         try {
             val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)

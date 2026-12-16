@@ -35,7 +35,7 @@ class AlarmSoundPlugin : Plugin() {
             if (exact) {
                 am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
             } else {
-                am.set(AlarmManager.RTC_WAKEUP, at, pi)
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
             }
             val result = com.getcapacitor.JSObject()
             result.put("exact", exact)

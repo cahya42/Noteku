@@ -176,6 +176,8 @@ async function ensureSetup() {
     lightColor: '#6366F1',
     visibility: 1,
   })
+  // Hapus kanal lama yang masih berbunyi (jika ada).
+  try { await LocalNotifications.deleteChannel({ id: 'agenda' }) } catch {}
   try {
     await LocalNotifications.registerActionTypes({
       types: [
