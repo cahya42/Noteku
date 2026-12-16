@@ -170,6 +170,9 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
 
   const handlePrint = () => {
     const titleText = (title.trim() || 'Tanpa judul').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c] as string))
+    // Di aplikasi native, window.open bisa membuka jendela yang sulit ditutup.
+    const isNative = (window as any).Capacitor?.isNativePlatform?.() === true
+    if (isNative) { window.print(); return }
     const w = window.open('', '_blank')
     if (!w) { window.print(); return }
     w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${titleText}</title><style>body{font-family:system-ui,-apple-system,sans-serif;max-width:760px;margin:24px auto;padding:0 20px;color:#111;line-height:1.6}h1{font-size:1.6em;margin-bottom:12px}img{max-width:100%;height:auto}@media print{body{margin:0;max-width:none}}</style></head><body><h1>${titleText}</h1>${contentHtml || ''}</body></html>`)
