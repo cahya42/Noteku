@@ -1,5 +1,5 @@
 import type { Note, Tombstone } from '../types'
-import { db } from './db'
+import { db, getAllFolders, getAllNotes } from './db'
 import { dateStamp, ownerSlug } from './owner'
 
 export interface NotekuExport {
@@ -21,9 +21,9 @@ export interface ImportPayload {
   legacy: boolean
 }
 
-export async function exportJSON(notes: Note[], owner: string, folders: string[]) {
+export async function buildExportPayload(notes: Note[], owner: string, folders: string[]): Promise<NotekuExport> {
   const tombstones = await db.tombstones.toArray().catch(() => [] as Tombstone[])
-  const payload: NotekuExport = {
+  return {
     app: 'noteku',
     format: 1,
     exportedAt: Date.now(),
@@ -32,6 +32,16 @@ export async function exportJSON(notes: Note[], owner: string, folders: string[]
     tombstones,
     notes,
   }
+}
+
+// Read the current database, so a sync upload always sends the merged result.
+export async function buildExportPayloadFromDb(owner: string): Promise<NotekuExport> {
+  const [notes, folders] = await Promise.all([getAllNotes(), getAllFolders()])
+  return buildExportPayload(notes, owner, folders)
+}
+
+export async function exportJSON(notes: Note[], owner: string, folders: string[]) {
+  const payload = await buildExportPayload(notes, owner, folders)
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
@@ -54,8 +64,7 @@ function cleanTombstones(value: unknown): Tombstone[] {
     .map((t) => ({ id: t.id, deletedAt: Number(t.deletedAt) || 0 }))
 }
 
-export async function readImportFile(file: File): Promise<ImportPayload> {
-  const text = await file.text()
+export function parseImportPayload(text: string): ImportPayload {
   let data: unknown
   try {
     data = JSON.parse(text)
@@ -87,6 +96,10 @@ export async function readImportFile(file: File): Promise<ImportPayload> {
     exportedAt: typeof obj.exportedAt === 'number' ? obj.exportedAt : null,
     legacy: false,
   }
+}
+
+export async function readImportFile(file: File): Promise<ImportPayload> {
+  return parseImportPayload(await file.text())
 }
 
 export function noteToMarkdown(note: Note): string {

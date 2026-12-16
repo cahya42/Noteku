@@ -1,8 +1,10 @@
 import { useState, useMemo, useRef, useEffect } from 'react'
+import { App as CapacitorApp } from '@capacitor/app'
+import { Capacitor } from '@capacitor/core'
 import {
-  Plus, Search, Moon, Sun, MoreVertical, Upload, Download, FileText,
-  AlertTriangle, Grid3x3, Folder, Tag, X, Smartphone,
-  LayoutGrid, Rows3, AlignJustify, ClipboardPaste, FileUp, Check, BarChart3, Bell, Lock, KeyRound, Archive, ArrowUpDown, CalendarDays, ChevronLeft, ChevronRight, Trash2,
+  Plus, Search, Moon, Sun, Upload, Download, FileText,
+  AlertTriangle, Folder, Tag, X, Menu, UserRound, Cloud,
+  LayoutGrid, Rows3, AlignJustify, ClipboardPaste, FileUp, Check, BarChart3, Bell, Lock, KeyRound, Archive, CalendarDays, ChevronLeft, ChevronRight, Trash2,
 } from 'lucide-react'
 import { NoteCard } from './NoteCard'
 import { QuickComposer } from './QuickComposer'
@@ -11,14 +13,13 @@ import type { ImportPayload } from '../lib/export'
 import { useUIStore } from '../store/useStore'
 import { exportJSON, readImportFile, noteToMarkdown } from '../lib/export'
 import { sameOwner } from '../lib/owner'
-import { getInstallState, promptInstall, subscribeInstall } from '../lib/pwaInstall'
 import { importedTextToNote } from '../lib/importText'
 import type { NoteLayout } from '../store/useStore'
-import type { InstallState } from '../lib/pwaInstall'
 import { financeEntries, financeDueItems } from './NoteMediaPanel'
 import { scheduleAgendaReminders, getAlarmPermission, requestAlarmPermission, sendTestAlarm, getUpcomingAlarms } from '../lib/reminders'
 import { occursOnDate, repeatSummary, isDoneOn, toggleDoneOn, agendaColorHex, addDaysStr, listOccurrenceDates, todayStr, weekdayOf, WEEKDAY_LABELS } from '../lib/agenda'
 import type { AlarmPermission } from '../lib/reminders'
+import type { GoogleSyncState } from '../hooks/useGoogleSync'
 
 export type NoteSort = 'updated' | 'created' | 'title' | 'amount-desc' | 'amount-asc' | 'due'
 
@@ -53,11 +54,12 @@ interface Props {
   onImport: (payload: ImportPayload) => Promise<string>
   onImportText: (title: string, html: string, folder: string) => Promise<void>
   onSaveNote: (note: Note) => Promise<void>
+  google: GoogleSyncState
 }
 
 export function Dashboard({
   notes, folders, owner, onSetOwner, onCreate, onQuickCreate, onOpen, onPin, onArchive, pinConfigured, onOpenPinSetup, onOpenPinChange, onLockNow, onDelete, onMoveNote, onAddFolder,
-  onRenameFolder, onDeleteFolder, onImport, onImportText, onSaveNote,
+  onRenameFolder, onDeleteFolder, onImport, onImportText, onSaveNote, google,
 }: Props) {
   const layout = useUIStore((s) => s.layout)
   const setLayout = useUIStore((s) => s.setLayout)
@@ -71,7 +73,6 @@ export function Dashboard({
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
   })
   const [reportPeriod, setReportPeriod] = useState<'mingguan' | 'bulanan' | 'tahunan'>('bulanan')
-  const [layoutOpen, setLayoutOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [importText, setImportText] = useState('')
   const [importTitle, setImportTitle] = useState('')
@@ -83,7 +84,6 @@ export function Dashboard({
   const [folderFilter, setFolderFilter] = useState<string | null>(null)
   const [showArchived, setShowArchived] = useState(false)
   const [sort, setSort] = useState<NoteSort>('updated')
-  const [sortOpen, setSortOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [ownerOpen, setOwnerOpen] = useState(false)
   const [ownerDraft, setOwnerDraft] = useState(owner)
@@ -95,8 +95,6 @@ export function Dashboard({
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [dragOverFolder, setDragOverFolder] = useState<string | null>(null)
-  const [installState, setInstallState] = useState<InstallState>(() => getInstallState())
-  const [installHintOpen, setInstallHintOpen] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const dark = useUIStore((s) => s.dark)
   const toggleDark = useUIStore((s) => s.toggleDark)
@@ -104,7 +102,21 @@ export function Dashboard({
   const setSummaryEnabled = useUIStore((s) => s.setSummaryEnabled)
   const summaryTime = useUIStore((s) => s.summaryTime)
   const setSummaryTime = useUIStore((s) => s.setSummaryTime)
-  useEffect(() => subscribeInstall(setInstallState), [])
+  useEffect(() => {
+    const onBack = () => {
+      if (calendarOpen) { setCalendarOpen(false); return }
+      if (importOpen) { setImportOpen(false); return }
+      if (ownerOpen) { setOwnerOpen(false); return }
+      if (reportOpen) { setReportOpen(false); return }
+      if (menuOpen) { setMenuOpen(false); return }
+      if (newFolderOpen) { setNewFolderOpen(false); return }
+      if (pending) { setPending(null); return }
+      if (Capacitor.isNativePlatform()) void CapacitorApp.exitApp()
+    }
+    window.addEventListener('noteku:back', onBack)
+    return () => window.removeEventListener('noteku:back', onBack)
+  }, [calendarOpen, importOpen, ownerOpen, reportOpen, menuOpen, newFolderOpen, pending])
+
   const reminderOptions = useMemo(() => ({ summaryEnabled, summaryTime }), [summaryEnabled, summaryTime])
   useEffect(() => { void scheduleAgendaReminders(notes, reminderOptions) }, [notes, reminderOptions])
   useEffect(() => {
@@ -127,15 +139,6 @@ export function Dashboard({
       window.clearInterval(timer)
     }
   }, [notes, reminderOptions])
-  const handleInstallClick = async () => {
-    if (installState.canInstall) {
-      const outcome = await promptInstall()
-      if (outcome === 'dismissed') setNotice('Pemasangan dibatalkan. Anda bisa pasang nanti dari tombol ini.')
-      return
-    }
-    setInstallHintOpen((open) => !open)
-  }
-
   const allTags = useMemo(() => {
     const set = new Set<string>()
     notes.forEach((n) => {
@@ -439,159 +442,96 @@ export function Dashboard({
   return (
     <div className='min-h-screen bg-gradient-to-br from-amber-50 via-orange-50 to-yellow-50 dark:from-stone-900 dark:via-amber-950 dark:to-stone-900'>
       <header className='sticky top-0 z-10 border-b border-slate-200/70 bg-white/85 shadow-sm backdrop-blur-md dark:border-slate-700/70 dark:bg-slate-900/85'>
-        <div className='mx-auto flex max-w-6xl items-center gap-1.5 px-2 py-2 sm:gap-3 sm:px-4 sm:py-3'>
-          <Grid3x3 className='h-5 w-5 shrink-0 text-indigo-500 sm:h-6 sm:w-6' />
-          <h1 className='truncate text-lg font-bold sm:text-xl'>Noteku</h1>
-          <button
-            onClick={() => { setOwnerDraft(owner); setOwnerOpen(true) }}
-            title={owner ? `Profil: ${owner}` : 'Atur label pemilik perangkat ini'}
-            className={`max-w-24 shrink-0 truncate rounded-lg px-2 py-1.5 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 sm:max-w-48 sm:text-sm ${owner ? 'text-stone-600 dark:text-amber-100' : 'text-amber-700 dark:text-amber-300'}`}
-          >
-            {owner || 'Profil perangkat'}
-          </button>
-          <div className='min-w-0 flex-1' />
-
-          {!installState.isInstalled && (
-            <div className='relative shrink-0'>
-              <button
-                onClick={() => void handleInstallClick()}
-                title={installState.canInstall ? 'Pasang Noteku di layar utama' : 'Petunjuk pasang Noteku'}
-                aria-label='Pasang aplikasi'
-                aria-expanded={installHintOpen}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 sm:px-2.5 sm:text-sm ${installState.canInstall ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200' : 'text-stone-600 dark:text-amber-100'}`}
-              >
-                <Smartphone className='h-4 w-4 shrink-0' />
-                <span className='hidden sm:inline'>Pasang aplikasi</span>
-              </button>
-              {installHintOpen && !installState.canInstall && (
-                <div className='absolute right-0 top-full z-30 mt-1 w-64 rounded-xl border border-slate-200 bg-white p-3 text-sm leading-snug shadow-xl dark:border-slate-700 dark:bg-stone-800 dark:text-amber-50' role='dialog' aria-label='Petunjuk pasang aplikasi'>
-                  {installState.isIos ? (
-                    <p>
-                      Di iPhone atau iPad, buka menu <strong>Bagikan</strong> di Safari, lalu pilih <strong>Tambah ke Layar Utama</strong>.
-                    </p>
-                  ) : (
-                    <p>
-                      Buka menu browser, lalu pilih <strong>Pasang aplikasi</strong> atau <strong>Tambahkan ke layar utama</strong>. Tunggu beberapa saat bila tombol ini belum aktif setelah aplikasi pertama dimuat.
-                    </p>
-                  )}
-                  <button onClick={() => setInstallHintOpen(false)} className='mt-2 text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-300'>
-                    Tutup petunjuk
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-
-          <button
-            onClick={toggleDark}
-            title='Tema'
-            aria-label='Tema'
-            className='shrink-0 rounded-lg p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 sm:p-2'
-          >
-            {dark ? <Sun className='h-5 w-5' /> : <Moon className='h-5 w-5' />}
-          </button>
-
-          <div className='relative shrink-0'>
-            <button
-              onClick={() => setSortOpen((o) => !o)}
-              title={`Urutan: ${SORT_OPTIONS.find((o) => o.value === sort)?.label ?? ''}`}
-              aria-label='Urutan catatan'
-              aria-expanded={sortOpen}
-              className='rounded-lg p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 sm:p-2'
-            >
-              <ArrowUpDown className='h-5 w-5' />
-            </button>
-            {sortOpen && (
-              <>
-                <div className='fixed inset-0 z-20' onClick={() => setSortOpen(false)} />
-                <div className='absolute right-0 top-full z-30 mt-1 w-56 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-stone-800'>
-                  <p className='px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-stone-400'>Urutkan catatan</p>
-                  {SORT_OPTIONS.map((option) => (
-                    <button
-                      key={option.value}
-                      onClick={() => { setSort(option.value); setSortOpen(false) }}
-                      className='flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-amber-50 dark:text-amber-100 dark:hover:bg-stone-700'
-                    >
-                      <span className='flex-1'>{option.label}</span>
-                      {sort === option.value && <Check className='h-4 w-4 shrink-0 text-indigo-500' />}
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-
-          <div className='relative shrink-0'>
-            <button
-              onClick={() => setShowArchived((v) => !v)}
-              title={showArchived ? 'Sembunyikan arsip' : `Tampilkan arsip${archivedCount ? ` (${archivedCount})` : ''}`}
-              aria-label={showArchived ? 'Sembunyikan arsip' : 'Tampilkan arsip'}
-              aria-pressed={showArchived}
-              className={`relative rounded-lg p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 sm:p-2 ${showArchived ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-200' : ''}`}
-            >
-              <Archive className='h-5 w-5' />
-              {archivedCount > 0 && (
-                <span className='absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-indigo-500 px-1 text-center text-[10px] font-semibold leading-4 text-white'>{archivedCount}</span>
-              )}
-            </button>
-          </div>
-
-          <button
-            onClick={() => {
-              setCalendarOpen(true)
-              void getAlarmPermission().then(setAlarmPermission).catch(() => setAlarmPermission('prompt'))
-            }}
-            title='Kalender agenda'
-            aria-label='Kalender agenda'
-            className='shrink-0 rounded-lg p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 sm:p-2'
-          >
-            <CalendarDays className='h-5 w-5' />
-          </button>
-
-          <div className='relative shrink-0'>
-            <button onClick={() => setLayoutOpen((o) => !o)} title='Tampilan catatan' aria-label='Pengaturan tampilan catatan' aria-expanded={layoutOpen} className='rounded-lg p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 sm:p-2'>
-              <LayoutGrid className='h-5 w-5' />
-            </button>
-            {layoutOpen && (
-              <>
-                <div className='fixed inset-0 z-20' onClick={() => setLayoutOpen(false)} />
-                <div className='absolute right-0 top-full z-30 mt-1 w-52 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-stone-800'>
-                  <p className='px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-stone-400'>Tampilan catatan</p>
-                  {([['tiles', 'Ubin', LayoutGrid], ['list', 'Memanjang', Rows3], ['compact', 'Kompak', AlignJustify]] as const).map(([value, label, Icon]) => (
-                    <button key={value} onClick={() => { setLayout(value as NoteLayout); setLayoutOpen(false) }} className='flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-amber-50 dark:text-amber-100 dark:hover:bg-stone-700'>
-                      <Icon className='h-4 w-4 shrink-0' /> <span className='flex-1'>{label}</span>
-                      {layout === value && <Check className='h-4 w-4 text-indigo-500' />}
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-
+        <div className='mx-auto flex max-w-6xl items-center gap-2 px-3 py-2 sm:px-4 sm:py-3'>
           <div className='relative shrink-0'>
             <button
               onClick={() => setMenuOpen((open) => !open)}
-              title='Menu'
-              aria-label='Menu'
-              className='rounded-lg p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 sm:p-2'
+              title='Menu utama'
+              aria-label='Menu utama'
+              aria-expanded={menuOpen}
+              className='rounded-lg p-2 text-stone-700 hover:bg-slate-100 dark:text-amber-50 dark:hover:bg-slate-800'
             >
-              <MoreVertical className='h-5 w-5' />
+              <Menu className='h-5 w-5' />
             </button>
             {menuOpen && (
               <>
                 <div className='fixed inset-0 z-20' onClick={() => setMenuOpen(false)} />
-                <div className='absolute right-0 top-full z-30 mt-1 w-60 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-stone-800'>
-                  <p className='px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-stone-400'>Sinkron antar perangkat</p>
-                  <button
-                    onClick={handlePickFile}
-                    className='flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-amber-50 dark:text-amber-100 dark:hover:bg-stone-700'
+                <div className='absolute left-0 top-full z-30 mt-1 max-h-[80vh] w-72 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-stone-800'>
+                  <p className='px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-stone-400'>Tampilan catatan</p>
+                  {([['tiles', 'Ubin', LayoutGrid], ['list', 'Memanjang', Rows3], ['compact', 'Kompak', AlignJustify]] as const).map(([value, label, Icon]) => (
+                    <button key={value} onClick={() => { setLayout(value as NoteLayout); setMenuOpen(false) }} className='flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-amber-50 dark:text-amber-100 dark:hover:bg-stone-700'>
+                      <Icon className='h-4 w-4 shrink-0' /> <span className='flex-1'>{label}</span>
+                      {layout === value && <Check className='h-4 w-4 text-indigo-500' />}
+                    </button>
+                  ))}
+                  <div className='my-1 border-t border-stone-100 dark:border-stone-700' />
+                  <p className='px-3 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-stone-400'>Urutkan catatan</p>
+                  <select
+                    value={sort}
+                    onChange={(e) => { setSort(e.target.value as NoteSort); setMenuOpen(false) }}
+                    aria-label='Urutan catatan'
+                    className='mb-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-stone-700 dark:border-slate-700 dark:bg-slate-800 dark:text-amber-100'
                   >
+                    {SORT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  </select>
+                  <div className='my-1 border-t border-stone-100 dark:border-stone-700' />
+                  <button onClick={() => { setMenuOpen(false); setCalendarOpen(true); void getAlarmPermission().then(setAlarmPermission).catch(() => setAlarmPermission('prompt')) }} className='flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-amber-50 dark:text-amber-100 dark:hover:bg-stone-700'>
+                    <CalendarDays className='h-4 w-4 shrink-0' /> Kalender agenda
+                  </button>
+                  <button onClick={() => setShowArchived((v) => !v)} className='flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-amber-50 dark:text-amber-100 dark:hover:bg-stone-700'>
+                    <Archive className='h-4 w-4 shrink-0' /> <span className='flex-1'>{showArchived ? 'Sembunyikan arsip' : 'Tampilkan arsip'}</span>
+                    {archivedCount > 0 && <span className='rounded-full bg-indigo-500 px-1.5 text-[11px] text-white'>{archivedCount}</span>}
+                  </button>
+                  <button onClick={toggleDark} className='flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-amber-50 dark:text-amber-100 dark:hover:bg-stone-700'>
+                    {dark ? <Sun className='h-4 w-4 shrink-0' /> : <Moon className='h-4 w-4 shrink-0' />} {dark ? 'Tema terang' : 'Tema gelap'}
+                  </button>
+                  <button onClick={() => { setMenuOpen(false); setOwnerDraft(owner); setOwnerOpen(true) }} className='flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-amber-50 dark:text-amber-100 dark:hover:bg-stone-700'>
+                    <UserRound className='h-4 w-4 shrink-0' /> <span className='min-w-0 flex-1 truncate'>Profil: {owner || 'belum diatur'}</span>
+                  </button>
+                  <div className='my-1 border-t border-stone-100 dark:border-stone-700' />
+                  <p className='px-3 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-stone-400'>Sinkron antar perangkat</p>
+                  {!google.configured ? (
+                    <p className='px-3 pb-2 pt-1 text-xs leading-snug text-stone-400'>Sinkron Google belum diatur. Isi VITE_GOOGLE_CLIENT_ID lalu build ulang aplikasi.</p>
+                  ) : google.email ? (
+                    <div className='px-3 pb-1'>
+                      <div className='flex items-center gap-2 text-sm text-stone-700 dark:text-amber-100'>
+                        <Cloud className='h-4 w-4 shrink-0 text-emerald-500' />
+                        <span className='min-w-0 flex-1 truncate'>{google.email}</span>
+                      </div>
+                      <p className='mt-1 text-xs leading-snug text-stone-400'>
+                        {google.status === 'syncing'
+                          ? 'Menyinkronkan…'
+                          : google.status === 'error'
+                            ? (google.error ?? 'Sinkron gagal.')
+                            : google.lastSync
+                              ? `Tersinkron ${new Date(google.lastSync).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' })}`
+                              : 'Siap sinkron.'}
+                      </p>
+                      <div className='mt-2 flex flex-wrap gap-2'>
+                        {google.status === 'error' && google.error?.includes('Masuk lagi') && (
+                          <button onClick={google.onSignIn} className='rounded-lg bg-indigo-500 px-2 py-1.5 text-xs font-medium text-white hover:bg-indigo-600'>Masuk lagi</button>
+                        )}
+                        <button onClick={google.onSyncNow} disabled={google.status === 'syncing'} className='flex-1 rounded-lg border border-stone-200 px-2 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-50 dark:border-stone-600 dark:text-amber-100 dark:hover:bg-stone-700'>Sinkron sekarang</button>
+                        <button onClick={google.onSignOut} className='rounded-lg border border-stone-200 px-2 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-600 dark:text-amber-100 dark:hover:bg-stone-700'>Keluar</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <button onClick={google.onSignIn} disabled={google.status === 'syncing'} className='flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-amber-50 disabled:opacity-50 dark:text-amber-100 dark:hover:bg-stone-700'>
+                        <Cloud className='h-4 w-4 shrink-0' /> {google.status === 'syncing' ? 'Membuka Google…' : 'Masuk dengan Google'}
+                      </button>
+                      {google.status === 'error' && google.error && (
+                        <p className='px-3 pb-2 text-xs leading-snug text-red-600 dark:text-red-400'>{google.error}</p>
+                      )}
+                      <p className='px-3 pb-2 pt-1 text-xs leading-snug text-stone-400'>Catatan disimpan ke Google Drive dan digabung otomatis antar perangkat.</p>
+                    </>
+                  )}
+                  <div className='my-1 border-t border-stone-100 dark:border-stone-700' />
+                  <p className='px-3 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-stone-400'>Cadangan manual</p>
+                  <button onClick={handlePickFile} className='flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-amber-50 dark:text-amber-100 dark:hover:bg-stone-700'>
                     <Upload className='h-4 w-4 shrink-0' /> Impor / gabung JSON
                   </button>
-                  <button
-                    onClick={handleExport}
-                    className='flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-amber-50 dark:text-amber-100 dark:hover:bg-stone-700'
-                  >
+                  <button onClick={handleExport} className='flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-amber-50 dark:text-amber-100 dark:hover:bg-stone-700'>
                     <Download className='h-4 w-4 shrink-0' /> Ekspor JSON untuk sinkron
                   </button>
                   <p className='px-3 pb-2 pt-1 text-xs leading-snug text-stone-400'>Di perangkat lain, pilih “Impor / gabung JSON”. Catatan terbaru tetap dipakai.</p>
@@ -623,10 +563,7 @@ export function Dashboard({
                   )}
                   <div className='my-1 border-t border-stone-100 dark:border-stone-700' />
                   <p className='px-3 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-stone-400'>Cadangan</p>
-                  <button
-                    onClick={handleExportMd}
-                    className='flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-amber-50 dark:text-amber-100 dark:hover:bg-stone-700'
-                  >
+                  <button onClick={handleExportMd} className='flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-amber-50 dark:text-amber-100 dark:hover:bg-stone-700'>
                     <FileText className='h-4 w-4 shrink-0' /> Unduh Markdown (baca saja)
                   </button>
                   <input ref={fileRef} type='file' accept='application/json,.json' className='hidden' onChange={handleFile} />
@@ -634,9 +571,11 @@ export function Dashboard({
               </>
             )}
           </div>
-
+          <h1 className='truncate text-lg font-bold sm:text-xl'>Noteku</h1>
+          <div className='min-w-0 flex-1' />
         </div>
       </header>
+            
 
       <main className='mx-auto max-w-6xl px-4 py-6'>
         {error && (
@@ -849,7 +788,7 @@ export function Dashboard({
         onClick={onCreate}
         aria-label='Catatan Baru'
         title='Catatan Baru'
-        className='fixed bottom-5 right-5 z-20 inline-flex h-14 w-14 items-center justify-center rounded-full bg-indigo-500 text-white shadow-lg shadow-indigo-500/30 transition hover:bg-indigo-600 sm:bottom-7 sm:right-7'
+        className='fab-safe fixed right-5 z-20 inline-flex h-14 w-14 items-center justify-center rounded-full bg-indigo-500 text-white shadow-lg shadow-indigo-500/30 transition hover:bg-indigo-600 sm:right-7'
       >
         <Plus className='h-6 w-6' />
       </button>
