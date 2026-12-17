@@ -1,6 +1,6 @@
 import { useState, type DragEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { Pin, Trash2, Tag, Folder, MoreVertical, Check, Plus, Pencil, X, Image as ImageIcon, Wallet, Bell, Archive, ArchiveRestore } from 'lucide-react'
+import { Pin, Trash2, Tag, Folder, MoreVertical, Check, Plus, Pencil, X, Image as ImageIcon, Wallet, Bell, Archive, ArchiveRestore, Mic } from 'lucide-react'
 import type { Note, NoteColor } from '../types'
 import { highlightText } from './Highlight'
 import { formatRupiah } from '../lib/image'
@@ -102,6 +102,7 @@ export function NoteCard({
   // Catatan keuangan selalu tampil dengan judul "Keuangan" di beranda.
   const displayTitle = note.finance ? financeTitle : note.title || 'Tanpa judul'
   const proofCount = (note.attachments ?? []).filter((a) => a.kind === 'payment').length
+  const audioCount = (note.attachments ?? []).filter((a) => a.kind === 'audio').length
   const docImages = (note.contentHtml || '').match(/<img[^>]+src=/gi)?.length ?? 0
   const isTile = layout === 'tiles'
   const isList = layout === 'list'
@@ -284,9 +285,15 @@ export function NoteCard({
         </div>
       , document.body)}
 
-      <p className={`text-stone-700 dark:text-amber-100/80 whitespace-pre-wrap break-words ${isTile ? 'text-[13px] leading-snug line-clamp-3' : 'text-sm'} ${layout === 'compact' ? 'line-clamp-2' : isList ? 'line-clamp-3' : isTile ? '' : 'line-clamp-4'}`}>
-        {snippet ? highlightText(snippet, searchQuery) : 'Catatan kosong'}
-      </p>
+      {audioCount > 0 && !snippet ? (
+        <p className={`inline-flex items-center gap-1.5 font-medium text-indigo-600 dark:text-indigo-300 ${isTile ? 'text-[13px] leading-snug' : 'text-sm'}`}>
+          <Mic className={isTile ? 'h-4 w-4 shrink-0' : 'h-3.5 w-3.5 shrink-0'} /> Rekaman suara
+        </p>
+      ) : (
+        <p className={`text-stone-700 dark:text-amber-100/80 whitespace-pre-wrap break-words ${isTile ? 'text-[13px] leading-snug line-clamp-3' : 'text-sm'} ${layout === 'compact' ? 'line-clamp-2' : isList ? 'line-clamp-3' : isTile ? '' : 'line-clamp-4'}`}>
+          {snippet ? highlightText(snippet, searchQuery) : 'Catatan kosong'}
+        </p>
+      )}
       {note.folder && !isTile && (
         <span className="mt-3 inline-flex items-center gap-1 rounded-full bg-stone-200/70 px-2 py-0.5 text-xs text-stone-700 dark:bg-stone-700 dark:text-stone-200">
           <Folder className="h-3 w-3" />{highlightText(note.folder, searchQuery)}

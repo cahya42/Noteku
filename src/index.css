@@ -41,6 +41,32 @@ header {
   padding-bottom: calc(1rem + env(safe-area-inset-bottom));
 }
 
+/* Teks petunjuk saat editor kosong (mis. "Catatan"). */
+.tiptap p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: #a8a29e;
+  pointer-events: none;
+}
+
+/* Area tulis: tanpa garis tepi/merah, tanpa garis bawah pemeriksa ejaan. */
+.tiptap {
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  caret-color: #4f46e5;
+}
+.tiptap:focus,
+.tiptap *:focus {
+  outline: none;
+}
+.tiptap p {
+  margin: 0.35em 0;
+}
+.tiptap p:first-child {
+  margin-top: 0;
+}
+
 /* Mode lihat catatan: format baca yang rapi. */
 .note-prose {
   color: #292524;
@@ -164,24 +190,78 @@ header {
 .dark .note-prose hr {
   border-top-color: #44403c;
 }
+/* Kotak centang rapi di area tulis dan mode baca. */
+.tiptap ul[data-type="taskList"],
 .note-prose ul[data-type="taskList"] {
   list-style: none;
   padding-left: 0;
+  margin: 0.5em 0;
 }
+.tiptap ul[data-type="taskList"] li,
 .note-prose ul[data-type="taskList"] li {
   display: flex;
   align-items: flex-start;
-  gap: 0.5em;
+  gap: 0.6em;
+  margin: 0.3em 0;
 }
+.tiptap ul[data-type="taskList"] li > label,
 .note-prose ul[data-type="taskList"] li > label {
-  margin-top: 0.3em;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  margin-top: 0.28em;
+  user-select: none;
 }
+.tiptap ul[data-type="taskList"] li > label > span,
+.note-prose ul[data-type="taskList"] li > label > span {
+  display: none;
+}
+.tiptap ul[data-type="taskList"] li > label input[type="checkbox"],
+.note-prose ul[data-type="taskList"] li > label input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  width: 1.1em;
+  height: 1.1em;
+  margin: 0;
+  border: 1.5px solid #a8a29e;
+  border-radius: 0.3em;
+  background: transparent;
+  cursor: pointer;
+}
+.tiptap ul[data-type="taskList"] li > label input[type="checkbox"]:checked,
+.note-prose ul[data-type="taskList"] li > label input[type="checkbox"]:checked {
+  background: #6366f1;
+  border-color: #6366f1;
+}
+.tiptap ul[data-type="taskList"] li > label input[type="checkbox"]:checked::after,
+.note-prose ul[data-type="taskList"] li > label input[type="checkbox"]:checked::after {
+  content: "";
+  position: absolute;
+  left: 0.33em;
+  top: 0.12em;
+  width: 0.28em;
+  height: 0.55em;
+  border: solid #fff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.tiptap ul[data-type="taskList"] li > div,
 .note-prose ul[data-type="taskList"] li > div {
   flex: 1;
   min-width: 0;
 }
-.note-prose input[type="checkbox"] {
-  width: 1em;
-  height: 1em;
-  accent-color: #6366f1;
+.tiptap ul[data-type="taskList"] li > div > p,
+.note-prose ul[data-type="taskList"] li > div > p {
+  margin: 0.1em 0;
+}
+.tiptap ul[data-type="taskList"] li[data-checked="true"] > div > p,
+.note-prose ul[data-type="taskList"] li[data-checked="true"] > div > p {
+  color: #a8a29e;
+  text-decoration: line-through;
+}
+.tiptap ul[data-type="taskList"] ul[data-type="taskList"],
+.note-prose ul[data-type="taskList"] ul[data-type="taskList"] {
+  margin: 0.2em 0 0 0;
+  padding-left: 1.4em;
 }

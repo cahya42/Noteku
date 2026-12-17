@@ -4,6 +4,8 @@ import TaskList from '@tiptap/extension-task-list'
 import TaskItem from '@tiptap/extension-task-item'
 import Placeholder from '@tiptap/extension-placeholder'
 import Image from '@tiptap/extension-image'
+import { TextStyle, Color } from '@tiptap/extension-text-style'
+import Highlight from '@tiptap/extension-highlight'
 import {
   Bold, Italic, Underline as UIcon, Strikethrough, List, ListOrdered, CheckSquare,
   Quote, Code, Heading1, Heading2, Heading3,   Undo, Redo, Image as ImageIcon, Mic, MicOff, Trash2,
@@ -12,15 +14,31 @@ import {
 import { useEffect, useRef, useState } from 'react'
 import { fileToDataUrl } from '../lib/image'
 
+export interface RichTextEditorApi {
+  pickImage: () => void
+  captureImage: () => void
+  toggleTaskList: () => void
+  toggleListening: () => void
+  setTextColor: (color: string | null) => void
+  setTextHighlight: (color: string | null) => void
+}
+
 interface Props {
   content: any
   onChange: (json: any, html: string) => void
   /** False = mode lihat: tanpa toolbar dan teks tidak bisa diubah. */
   editable?: boolean
+  /** True = tampilan ringkas ala Keep: tanpa bingkai, toolbar hanya bila diminta. */
+  compact?: boolean
+  /** Hanya dipakai saat compact: true = tampilkan bilah format. */
+  showToolbar?: boolean
+  /** Mengisi fungsi editor agar tombol luar (mis. menu +) bisa memanggilnya. */
+  apiRef?: { current: RichTextEditorApi | null }
 }
 
-export function RichTextEditor({ content, onChange, editable = true }: Props) {
+export function RichTextEditor({ content, onChange, editable = true, compact = false, showToolbar = true, apiRef }: Props) {
   const fileRef = useRef<HTMLInputElement>(null)
+  const cameraRef = useRef<HTMLInputElement>(null)
   const [imgBusy, setImgBusy] = useState(false)
   const [imgError, setImgError] = useState<string | null>(null)
   const [listening, setListening] = useState(false)
@@ -35,11 +53,21 @@ export function RichTextEditor({ content, onChange, editable = true }: Props) {
       StarterKit,
       TaskList,
       TaskItem.configure({ nested: true }),
-      Placeholder.configure({ placeholder: 'Mulai menulis...' }),
+      Placeholder.configure({ placeholder: 'Catatan' }),
       Image.configure({ allowBase64: true }),
+      TextStyle,
+      Color,
+      Highlight.configure({ multicolor: true }),
     ],
     content: content || { type: 'doc', content: [{ type: 'paragraph' }] },
     editable,
+    editorProps: {
+      attributes: {
+        spellcheck: 'false',
+        autocorrect: 'off',
+        autocapitalize: 'sentences',
+      },
+    },
     onUpdate: ({ editor }) => {
       onChange(editor.getJSON(), editor.getHTML())
     },
@@ -60,8 +88,30 @@ export function RichTextEditor({ content, onChange, editable = true }: Props) {
 
   // Mode lihat/ubah mengikuti prop editable.
   useEffect(() => {
-    if (editor) editor.setEditable(editable)
+    if (editor) editor.setEditable(editable, false)
   }, [editor, editable])
+
+  // Biarkan komponen induk memanggil aksi editor (menu tambah, kotak centang, dll.).
+  useEffect(() => {
+    if (!apiRef || !editor) return
+    apiRef.current = {
+      pickImage: () => fileRef.current?.click(),
+      captureImage: () => cameraRef.current?.click(),
+      toggleTaskList: () => { editor.chain().focus().toggleTaskList().run() },
+      toggleListening: () => toggleListening(),
+      setTextColor: (color) => {
+        const chain = editor.chain().focus()
+        if (color) chain.setColor(color).run()
+        else chain.unsetColor().run()
+      },
+      setTextHighlight: (color) => {
+        const chain = editor.chain().focus()
+        if (color) chain.setHighlight({ color }).run()
+        else chain.unsetHighlight().run()
+      },
+    }
+    return () => { apiRef.current = null }
+  }, [apiRef, editor, listening])
 
   // Berhenti mendengarkan saat komponen dicopot (mis. pindah catatan).
   useEffect(() => {
@@ -193,10 +243,12 @@ export function RichTextEditor({ content, onChange, editable = true }: Props) {
   const btn = (active: boolean) =>
     `p-2 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 ${active ? 'bg-slate-200 dark:bg-slate-700 text-indigo-500' : ''}`
 
+  const showBar = editable && (!compact || showToolbar)
+
   return (
     <div className="flex flex-col h-full">
-      {editable && (
-      <div className="flex flex-wrap gap-1 p-2 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50">
+      {showBar && (
+      <div className={compact ? "flex flex-wrap gap-1 p-1.5 mb-1 rounded-2xl bg-slate-100 dark:bg-slate-800" : "flex flex-wrap gap-1 p-2 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50"}>
         <button className={btn(editor.isActive('heading', { level: 1 }))} onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()} title="H1"><Heading1 className="w-4 h-4" /></button>
         <button className={btn(editor.isActive('heading', { level: 2 }))} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()} title="H2"><Heading2 className="w-4 h-4" /></button>
         <button className={btn(editor.isActive('heading', { level: 3 }))} onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()} title="H3"><Heading3 className="w-4 h-4" /></button>
@@ -223,6 +275,7 @@ export function RichTextEditor({ content, onChange, editable = true }: Props) {
       </div>
       )}
       <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void insertImageFile(f) }} />
+      <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void insertImageFile(f) }} />
       {imgBusy && editable && <p className="px-4 py-1 text-xs text-stone-500" role="status">Memproses gambar…</p>}
       {listening && editable && <p className="px-4 py-1 text-xs text-indigo-600" role="status">Mendengarkan… silakan bicara. Klik mikrofon lagi untuk berhenti.</p>}
       {speechError && editable && <p className="px-4 py-1 text-xs text-red-600" role="alert">{speechError}</p>}
@@ -232,7 +285,20 @@ export function RichTextEditor({ content, onChange, editable = true }: Props) {
           Gambar dipilih. Tekan Backspace/Delete di keyboard, atau klik tombol tempat sampah merah di toolbar untuk menghapusnya.
         </p>
       )}
-      <div className="flex-1 overflow-auto p-4 prose dark:prose-invert max-w-none [&_img]:max-w-full [&_img]:h-auto [&_img]:rounded-xl">
+      <div
+        className={`flex-1 overflow-auto prose dark:prose-invert max-w-none [&_img]:max-w-full [&_img]:h-auto [&_img]:rounded-xl ${compact ? 'px-0 py-1' : 'p-4'}`}
+        onClick={(e) => {
+          if (!editable) return
+          const target = e.target as HTMLElement | null
+          if (!target) return
+          // Kotak centang dan gambar punya aksi sendiri; jangan pindahkan kursor.
+          if (target.closest('input, button, a, label, img')) return
+          const sel = window.getSelection()
+          if (sel && !sel.isCollapsed) return
+          // Tap di mana saja di area catatan: kursor ke awal bila kosong, atau ke akhir bila sudah ada tulisan.
+          editor.chain().focus(editor.isEmpty ? 'start' : 'end').run()
+        }}
+      >
         <EditorContent editor={editor} className="min-h-full outline-none" />
       </div>
     </div>

@@ -16,10 +16,11 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
+        // Plugin harus didaftarkan SEBELUM super.onCreate agar ikut dimuat bridge.
         registerPlugin(AlarmSoundPlugin.class);
         registerPlugin(NativeAudioPlugin.class);
         registerPlugin(NativePrintPlugin.class);
+        super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
 
         // Minta izin mikrofon di level aplikasi (Android 6+).

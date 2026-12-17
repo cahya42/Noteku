@@ -92,7 +92,7 @@ function alarmBaseTime(notes: Note[], now = Date.now()): AlarmEntry[] {
         out.push({
           id: alarmId(item.id),
           title: item.text,
-          body: `${noteTitle} · ${item.date}${item.time ? ' ' + item.time : ''}`,
+          body: `${noteTitle} · ${item.date}${item.time ? ' ' + item.time : ''}${item.location ? ' · ' + item.location : ''}`,
           at: new Date(alarmAt),
           extra: { noteId: note.id, itemId: item.id, date: item.date },
         })
@@ -112,7 +112,7 @@ function alarmBaseTime(notes: Note[], now = Date.now()): AlarmEntry[] {
         out.push({
           id: alarmId(`${item.id}#${d}`),
           title: item.text,
-          body: `${noteTitle} · ${d}${item.time ? ' ' + item.time : ''}`,
+          body: `${noteTitle} · ${d}${item.time ? ' ' + item.time : ''}${item.location ? ' · ' + item.location : ''}`,
           at: new Date(alarmAt),
           extra: { noteId: note.id, itemId: item.id, date: d },
         })
@@ -143,7 +143,7 @@ function collectSummaries(notes: Note[], options: ReminderOptions, now = Date.no
       for (const item of note.agenda ?? []) {
         if (!occursOnDate(item, ds)) continue
         if (item.kind === 'task' && isDoneOn(item, ds)) continue
-        lines.push(`${item.time ? item.time + ' ' : ''}${item.text}`)
+        lines.push(`${item.time ? item.time + ' ' : ''}${item.text}${item.location ? ' (' + item.location + ')' : ''}`)
       }
     }
     if (lines.length === 0) continue

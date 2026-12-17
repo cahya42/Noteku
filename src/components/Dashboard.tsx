@@ -4,11 +4,12 @@ import { Capacitor } from '@capacitor/core'
 import {
   Plus, Search, Moon, Sun, Upload, Download, FileText,
   AlertTriangle, Folder, Tag, X, Menu, UserRound, Cloud,
-  LayoutGrid, Rows3, AlignJustify, ClipboardPaste, FileUp, Check, BarChart3, Bell, Lock, KeyRound, Archive, CalendarDays, ChevronLeft, ChevronRight, Trash2, Bookmark,
+  LayoutGrid, Rows3, AlignJustify, ClipboardPaste, FileUp, Check, BarChart3, Bell, Lock, KeyRound, Archive, CalendarDays, ChevronLeft, ChevronRight, Trash2, Bookmark, Mic, MicOff, Pause, Play, Square,
 } from 'lucide-react'
 import { NoteCard } from './NoteCard'
 import { QuickComposer } from './QuickComposer'
-import type { AgendaItem, Note, NoteColor } from '../types'
+import type { AgendaItem, Attachment, Note, NoteColor } from '../types'
+import { useVoiceRecorder } from '../hooks/useVoiceRecorder'
 import type { ImportPayload } from '../lib/export'
 import { useUIStore } from '../store/useStore'
 import { exportJSON, readImportFile, noteToMarkdown } from '../lib/export'
@@ -39,6 +40,7 @@ interface Props {
   owner: string
   onSetOwner: (name: string) => void
   onCreate: () => void
+  onCreateAudioNote: (attachment: Attachment) => Promise<void>
   onQuickCreate: (title: string, body: string, color: NoteColor, folder: string, pinned: boolean) => Promise<void>
   onOpen: (id: string) => void
   onPin: (id: string, pinned: boolean) => void
@@ -59,7 +61,7 @@ interface Props {
 }
 
 export function Dashboard({
-  notes, folders, owner, onSetOwner, onCreate, onQuickCreate, onOpen, onPin, onArchive, pinConfigured, onOpenPinSetup, onOpenPinChange, onLockNow, onDelete, onMoveNote, onAddFolder,
+  notes, folders, owner, onSetOwner, onCreate, onCreateAudioNote, onQuickCreate, onOpen, onPin, onArchive, pinConfigured, onOpenPinSetup, onOpenPinChange, onLockNow, onDelete, onMoveNote, onAddFolder,
   onRenameFolder, onDeleteFolder, onImport, onImportText, onSaveNote, google,
 }: Props) {
   const layout = useUIStore((s) => s.layout)
@@ -368,6 +370,58 @@ export function Dashboard({
     setNotice(`Folder "${name}" ditambahkan.`)
   }
 
+  const { recording, paused, busy: recordBusy, start: startRecord, stop: stopRecord, pause: pauseRecord, resume: resumeRecord } = useVoiceRecorder()
+
+  const showRecordError = (e: unknown) => {
+    const err = e as { message?: string; name?: string } | null
+    const msg = err?.message || ''
+    if (msg.includes('permission_denied')) {
+      setError('Izin mikrofon ditolak. Aktifkan izin mikrofon di pengaturan aplikasi.')
+    } else if (msg.includes('unsupported_media')) {
+      setError('Perangkat tidak mendukung rekam suara. Perbarui Android System WebView.')
+    } else if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError' || err?.name === 'SecurityError') {
+      setError('Izin mikrofon ditolak. Aktifkan izin mikrofon di pengaturan aplikasi.')
+    } else if (msg) {
+      setError('Gagal mengakses mikrofon: ' + msg)
+    } else {
+      setError('Gagal mengakses mikrofon.')
+    }
+  }
+
+  const handleRecord = async () => {
+    setError(null)
+    try {
+      if (recording) {
+        const attachment = await stopRecord()
+        if (attachment) await onCreateAudioNote(attachment)
+      } else {
+        await startRecord()
+      }
+    } catch (e) {
+      showRecordError(e)
+    }
+  }
+
+  const handleStopRecord = async () => {
+    setError(null)
+    try {
+      const attachment = await stopRecord()
+      if (attachment) await onCreateAudioNote(attachment)
+    } catch (e) {
+      showRecordError(e)
+    }
+  }
+
+  const handlePauseResume = async () => {
+    setError(null)
+    try {
+      if (paused) await resumeRecord()
+      else await pauseRecord()
+    } catch (e) {
+      showRecordError(e)
+    }
+  }
+
   const handleSaveOwner = () => {
     onSetOwner(ownerDraft.trim())
     setOwnerOpen(false)
@@ -638,19 +692,53 @@ export function Dashboard({
             )}
           </div>
           <h1 className='truncate text-lg font-bold sm:text-xl'>Noteku</h1>
-          {google.configured && google.email && (
+          <button
+            onClick={() => void (recording ? handleStopRecord() : handleRecord())}
+            disabled={recordBusy}
+            aria-label={recording ? 'Stop rekam suara' : 'Rekam suara'}
+            title={recording ? 'Stop rekam suara' : 'Rekam suara'}
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-2.5 py-2 text-sm font-medium disabled:opacity-50 ${recording ? 'bg-red-500 text-white hover:bg-red-600' : 'bg-slate-100 text-stone-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-amber-50 dark:hover:bg-slate-700'}`}
+          >
+            {recording ? <MicOff className='h-4 w-4' /> : <Mic className='h-4 w-4' />}
+          </button>
+          <div className='min-w-0 flex-1' />
+          {owner.trim() && (
             <button
-              onClick={google.onSyncNow}
-              disabled={google.status === 'syncing'}
-              title={google.status === 'error' ? (google.error ?? 'Sinkron gagal.') : google.lastSync ? `Tersinkron ${new Date(google.lastSync).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' })}` : 'Sinkron sekarang'}
-              className='inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-slate-100 px-2.5 py-2 text-sm font-medium text-stone-700 hover:bg-slate-200 disabled:opacity-50 dark:bg-slate-800 dark:text-amber-50 dark:hover:bg-slate-700'
+              onClick={() => { setOwnerDraft(owner); setOwnerOpen(true) }}
+              title={`Profil: ${owner}`}
+              className='inline-flex min-w-0 shrink items-center gap-1.5 rounded-full bg-slate-100 py-1 pl-1 pr-2.5 text-xs font-medium text-stone-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-amber-50 dark:hover:bg-slate-700'
             >
-              <Cloud className={`h-4 w-4 ${google.status === 'error' ? 'text-red-500' : google.status === 'syncing' ? 'text-indigo-500' : 'text-emerald-500'}`} />
-              <span className='hidden sm:inline'>{google.status === 'syncing' ? 'Menyinkronkan…' : google.status === 'error' ? 'Gagal' : 'Sinkron'}</span>
+              <span className='flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-500 text-white'>
+                <UserRound className='h-3.5 w-3.5' />
+              </span>
+              <span className='max-w-[5.5rem] truncate sm:max-w-[12rem]'>{owner.trim()}</span>
             </button>
           )}
-          <div className='min-w-0 flex-1' />
         </div>
+        {recording && (
+          <div className='mx-auto flex max-w-6xl items-center gap-2 border-t border-slate-200/70 px-3 py-2 dark:border-slate-700/70 sm:px-4'>
+            <span className={`h-2.5 w-2.5 shrink-0 rounded-full bg-red-500 ${paused ? 'opacity-40' : 'animate-pulse'}`} />
+            <span className='flex-1 text-sm font-medium text-stone-700 dark:text-amber-50'>{paused ? 'Rekaman dijeda' : 'Merekam suara…'}</span>
+            <button
+              onClick={() => void handlePauseResume()}
+              disabled={recordBusy}
+              aria-label={paused ? 'Lanjutkan rekaman' : 'Jeda rekaman'}
+              className='inline-flex items-center gap-1.5 rounded-xl bg-slate-100 px-3 py-1.5 text-sm font-medium text-stone-700 hover:bg-slate-200 disabled:opacity-50 dark:bg-slate-800 dark:text-amber-50 dark:hover:bg-slate-700'
+            >
+              {paused ? <Play className='h-4 w-4' /> : <Pause className='h-4 w-4' />}
+              {paused ? 'Lanjut' : 'Jeda'}
+            </button>
+            <button
+              onClick={() => void handleStopRecord()}
+              disabled={recordBusy}
+              aria-label='Stop rekaman'
+              className='inline-flex items-center gap-1.5 rounded-xl bg-red-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-600 disabled:opacity-50'
+            >
+              <Square className='h-4 w-4' />
+              Stop
+            </button>
+          </div>
+        )}
       </header>
             
 
@@ -769,7 +857,7 @@ export function Dashboard({
                     <button onClick={() => onOpen(a.noteId)} className='min-w-0 flex-1 text-left'>
                       <span className={`block truncate text-sm ${done ? 'line-through text-stone-400' : 'text-stone-800 dark:text-amber-50'}`}>{a.text}</span>
                       <span className='text-xs text-stone-500 dark:text-stone-400'>
-                        {label}{a.time ? ` · ${a.time}` : ''}{a.alarmMinutes != null ? ' · alarm' : ''} · {a.noteTitle}
+                        {label}{a.time ? ` · ${a.time}` : ''}{a.location ? ` · ${a.location}` : ''}{a.alarmMinutes != null ? ' · alarm' : ''} · {a.noteTitle}
                       </span>
                     </button>
                   </li>
@@ -1111,6 +1199,13 @@ export function Dashboard({
                                 onChange={(e) => updateAgendaItem(a.noteId, a.id, { time: e.target.value || undefined })}
                                 aria-label='Jam acara'
                                 className='rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-amber-50'
+                              />
+                              <input
+                                value={a.location || ''}
+                                onChange={(e) => updateAgendaItem(a.noteId, a.id, { location: e.target.value || undefined })}
+                                placeholder='Tempat'
+                                aria-label='Tempat agenda'
+                                className='min-w-24 flex-1 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-amber-50'
                               />
                               <span className='rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300'>
                                 {a.kind === 'task' ? 'Tugas' : 'Acara'}

@@ -23,6 +23,7 @@ class NativeAudioPlugin : Plugin() {
     private var recorder: MediaRecorder? = null
     private var outputFile: File? = null
     private var recording = false
+    private var paused = false
 
     @PluginMethod
     fun start(call: PluginCall) {
@@ -57,6 +58,7 @@ class NativeAudioPlugin : Plugin() {
             mr.start()
             recorder = mr
             recording = true
+            paused = false
             call.resolve()
         } catch (e: Exception) {
             call.reject(e.message ?: "gagal memulai rekaman")
@@ -64,8 +66,40 @@ class NativeAudioPlugin : Plugin() {
     }
 
     @PluginMethod
+    fun pause(call: PluginCall) {
+        try {
+            val mr = recorder
+            if (mr != null && recording && !paused) {
+                mr.pause()
+                paused = true
+            }
+            call.resolve()
+        } catch (e: Exception) {
+            call.reject(e.message ?: "gagal menjeda rekaman")
+        }
+    }
+
+    @PluginMethod
+    fun resume(call: PluginCall) {
+        try {
+            val mr = recorder
+            if (mr != null && recording && paused) {
+                mr.resume()
+                paused = false
+            }
+            call.resolve()
+        } catch (e: Exception) {
+            call.reject(e.message ?: "gagal melanjutkan rekaman")
+        }
+    }
+
+    @PluginMethod
     fun stop(call: PluginCall) {
         try {
+            if (paused) {
+                recorder?.resume()
+                paused = false
+            }
             recorder?.stop()
             recorder?.release()
             recorder = null

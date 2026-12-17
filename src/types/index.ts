@@ -15,6 +15,8 @@ export interface AgendaItem {
   date: string
   /** HH:mm, opsional (waktu acara) */
   time?: string
+  /** Tempat acara/tugas, opsional. */
+  location?: string
   /** Menit sebelum waktu acara untuk alarm. Tanpa nilai = tanpa alarm. */
   alarmMinutes?: number
   /** HH:mm, jam alarm bila item tidak memiliki jam acara. Default 09:00. */

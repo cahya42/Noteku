@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Plus, Trash2, CalendarDays, Bell } from 'lucide-react'
+import { Plus, Trash2, CalendarDays, Bell, MapPin } from 'lucide-react'
 import type { AgendaColor, AgendaItem, AgendaKind, AgendaRepeat } from '../types'
 import { AGENDA_COLORS, REPEAT_OPTIONS, WEEKDAY_LABELS, agendaColorHex, isDoneOn, toggleDoneOn } from '../lib/agenda'
 
@@ -81,6 +81,7 @@ export function AgendaEditor({ agenda, onChange }: Props) {
   const [kind, setKind] = useState<AgendaKind>('task')
   const [date, setDate] = useState(today())
   const [time, setTime] = useState('')
+  const [location, setLocation] = useState('')
   const [alarm, setAlarm] = useState('')
   const [customAlarm, setCustomAlarm] = useState('15')
   const [alarmTime, setAlarmTime] = useState('')
@@ -102,6 +103,7 @@ export function AgendaEditor({ agenda, onChange }: Props) {
       date,
       color,
       ...(time ? { time } : {}),
+      ...(location.trim() ? { location: location.trim() } : {}),
       ...(alarmMinutes != null ? { alarmMinutes } : {}),
       ...(alarmMinutes != null && !time && alarmTime ? { alarmTime } : {}),
       ...(repeat ? { repeat } : {}),
@@ -113,6 +115,7 @@ export function AgendaEditor({ agenda, onChange }: Props) {
     onChange([...agenda, item])
     setText('')
     setTime('')
+    setLocation('')
     setAlarm('')
     setCustomAlarm('15')
     setAlarmTime('')
@@ -158,6 +161,16 @@ export function AgendaEditor({ agenda, onChange }: Props) {
             <option value="task">Tugas</option>
             <option value="event">Acara</option>
           </select>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <MapPin className="h-4 w-4 text-stone-400" />
+          <input
+            value={location}
+            onChange={(e) => setLocation(e.target.value)}
+            placeholder="Tempat (opsional)"
+            aria-label="Tempat"
+            className="min-w-40 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500 dark:border-slate-700 dark:bg-slate-800 dark:text-amber-50"
+          />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <CalendarDays className="h-4 w-4 text-stone-400" />
@@ -249,6 +262,14 @@ export function AgendaEditor({ agenda, onChange }: Props) {
                       </span>
                       <input type="date" value={a.date} onChange={(e) => update(a.id, { date: e.target.value })} title="Tanggal" className={inputSmCls} />
                       <input type="time" value={a.time || ''} onChange={(e) => update(a.id, { time: e.target.value || undefined })} title="Jam acara" className={inputSmCls} />
+                      <input
+                        value={a.location || ''}
+                        onChange={(e) => update(a.id, { location: e.target.value || undefined })}
+                        placeholder="Tempat"
+                        title="Tempat"
+                        aria-label="Tempat"
+                        className={`${inputSmCls} min-w-28 flex-1`}
+                      />
                       <select
                         value={alarmSel}
                         onChange={(e) => {

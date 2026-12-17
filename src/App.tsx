@@ -4,9 +4,10 @@ import { Capacitor } from '@capacitor/core'
 import { useNotes } from './hooks/useNotes'
 import { useFolders } from './hooks/useFolders'
 import { Dashboard } from './components/Dashboard'
+import { AudioNoteView } from './components/AudioNoteView'
 import { useUIStore } from './store/useStore'
-import type { Note, NoteColor } from './types'
-import { db, deleteFolder, renameFolder, saveFolder } from './lib/db'
+import type { Attachment, Note, NoteColor } from './types'
+import { db, deleteFolder, newId, renameFolder, saveFolder, saveNote } from './lib/db'
 import { getOwner, setOwner as saveOwner } from './lib/owner'
 import type { ImportPayload } from './lib/export'
 import { plainTextToHtml } from './lib/text'
@@ -25,6 +26,7 @@ export default function App() {
   const { folders: storedFolders, addFolder, refresh: refreshFolders } = useFolders()
   const [openId, setOpenId] = useState<string | null>(null)
   const [openEditing, setOpenEditing] = useState(false)
+  const [draftNote, setDraftNote] = useState<Note | null>(null)
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null)
   const [owner, setOwnerState] = useState<string>(() => getOwner())
   const dark = useUIStore((s) => s.dark)
@@ -58,7 +60,7 @@ export default function App() {
       if (pinSetupOpen) { setPinSetupOpen(false); return }
       if (pinChangeOpen) { setPinChangeOpen(false); return }
       if (pendingDeleteId) { setPendingDeleteId(null); return }
-      if (openId) { setOpenId(null); return }
+      if (openId) { setDraftNote(null); setOpenId(null); return }
       window.dispatchEvent(new CustomEvent('noteku:back'))
     })
       .then((h) => {
@@ -93,7 +95,15 @@ export default function App() {
     }
   }, [updateNote])
 
-  const openNote = notes.find((n) => n.id === openId)
+  const openNote = notes.find((n) => n.id === openId) ?? (draftNote && draftNote.id === openId ? draftNote : null)
+
+  const isAudioOnlyNote = (n: Note) => {
+    const hasAudio = (n.attachments ?? []).some((a) => a.kind === 'audio')
+    if (!hasAudio) return false
+    const html = n.contentHtml || ''
+    const hasDoc = html.replace(/<[^>]*>/g, ' ').trim().length > 0 || /<img/i.test(html)
+    return !hasDoc && !(n.agenda?.length) && !n.finance
+  }
 
   const handleSetOwner = (name: string) => {
     setOwnerState(saveOwner(name))
@@ -107,10 +117,35 @@ export default function App() {
     }
   }
 
-  const handleCreate = async () => {
-    const n = await createNote()
+  const handleCreate = () => {
+    const now = Date.now()
+    // Draft belum disimpan ke beranda sampai pengguna mengetik atau menulis.
+    const draft: Note = {
+      id: newId(),
+      title: '',
+      content: { type: 'doc', content: [{ type: 'paragraph' }] },
+      contentHtml: '',
+      agenda: [],
+      folder: '',
+      tags: [],
+      color: 'default',
+      pinned: false,
+      attachments: [],
+      finance: null,
+      archived: false,
+      createdAt: now,
+      updatedAt: now,
+    }
+    setDraftNote(draft)
     setOpenEditing(true)
-    setOpenId(n.id)
+    setOpenId(draft.id)
+  }
+
+  const handleCreateAudioNote = async (attachment: Attachment) => {
+    const now = new Date()
+    const tanggal = now.toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' })
+    const jam = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+    await createNote({ title: `Rekaman ${tanggal} ${jam}`, attachments: [attachment] })
   }
 
   const handleQuickCreate = async (title: string, body: string, color: NoteColor, folder: string, pinned = false) => {
@@ -204,12 +239,19 @@ export default function App() {
     setPendingDeleteId(null)
     if (!id) return
     await removeNote(id)
-    if (openId === id) setOpenId(null)
+    if (openId === id) { setDraftNote(null); setOpenId(null) }
   }
 
   const handleSave = async (note: Note) => {
     await rememberFolder(note.folder)
-    await updateNote(note.id, note)
+    const existing = await db.notes.get(note.id)
+    if (existing) {
+      await updateNote(note.id, note)
+    } else {
+      await saveNote(note)
+      setDraftNote(null)
+      await refresh()
+    }
   }
 
   const mergeFromSync = useCallback(async (payload: ImportPayload) => {
@@ -246,6 +288,29 @@ export default function App() {
   }
 
   if (openNote) {
+    const isAudio = isAudioOnlyNote(openNote)
+    const deleteDialog = pendingDeleteId && (
+      <div className='fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 p-4' role='dialog' aria-modal='true' aria-label='Hapus catatan'>
+        <div className='w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl dark:bg-stone-800'>
+          <h2 className='text-lg font-semibold text-stone-900 dark:text-amber-50'>Hapus {isAudio ? 'rekaman' : 'catatan'} ini?</h2>
+          <p className='mt-2 text-sm leading-snug text-stone-500 dark:text-stone-400'>
+            {isAudio ? 'Rekaman dan file audionya akan dihapus dari perangkat. Tidak bisa kembali.' : 'Catatan yang dihapus tidak bisa kembali.'}
+          </p>
+          <div className='mt-4 flex gap-2'>
+            <button onClick={() => setPendingDeleteId(null)} className='flex-1 rounded-xl border border-stone-200 px-4 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:text-amber-100 dark:hover:bg-stone-800'>Batal</button>
+            <button onClick={() => void confirmDeleteNote()} className='flex-1 rounded-xl bg-red-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-red-600'>Hapus</button>
+          </div>
+        </div>
+      </div>
+    )
+    if (isAudio) {
+      return (
+        <>
+          <AudioNoteView note={openNote} onBack={() => { setDraftNote(null); setOpenId(null) }} onDelete={handleDelete} />
+          {deleteDialog}
+        </>
+      )
+    }
     return (
       <>
       <Suspense
@@ -260,23 +325,12 @@ export default function App() {
           note={openNote}
           folders={folders}
           onAddFolder={(name) => void handleAddFolder(name)}
-          onBack={() => setOpenId(null)}
+          onBack={() => { setDraftNote(null); setOpenId(null) }}
           onSave={handleSave}
           startEditing={openEditing}
         />
       </Suspense>
-      {pendingDeleteId && (
-        <div className='fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 p-4' role='dialog' aria-modal='true' aria-label='Hapus catatan'>
-          <div className='w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl dark:bg-stone-800'>
-            <h2 className='text-lg font-semibold text-stone-900 dark:text-amber-50'>Hapus catatan ini?</h2>
-            <p className='mt-2 text-sm leading-snug text-stone-500 dark:text-stone-400'>Catatan yang dihapus tidak bisa kembali.</p>
-            <div className='mt-4 flex gap-2'>
-              <button onClick={() => setPendingDeleteId(null)} className='flex-1 rounded-xl border border-stone-200 px-4 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:text-amber-100 dark:hover:bg-stone-800'>Batal</button>
-              <button onClick={() => void confirmDeleteNote()} className='flex-1 rounded-xl bg-red-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-red-600'>Hapus</button>
-            </div>
-          </div>
-        </div>
-      )}
+      {deleteDialog}
       </>
     )
   }
@@ -289,8 +343,9 @@ export default function App() {
       owner={owner}
       onSetOwner={handleSetOwner}
       onCreate={handleCreate}
+      onCreateAudioNote={handleCreateAudioNote}
       onQuickCreate={handleQuickCreate}
-      onOpen={(id) => { setOpenEditing(false); setOpenId(id) }}
+      onOpen={(id) => { setDraftNote(null); setOpenEditing(false); setOpenId(id) }}
       onPin={handlePin}
       onArchive={handleArchive}
       pinConfigured={hasPin()}
@@ -345,8 +400,10 @@ export default function App() {
     {pendingDeleteId && (
       <div className='fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 p-4' role='dialog' aria-modal='true' aria-label='Hapus catatan'>
         <div className='w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl dark:bg-stone-800'>
-          <h2 className='text-lg font-semibold text-stone-900 dark:text-amber-50'>Hapus catatan ini?</h2>
-          <p className='mt-2 text-sm leading-snug text-stone-500 dark:text-stone-400'>Catatan yang dihapus tidak bisa kembali.</p>
+          <h2 className='text-lg font-semibold text-stone-900 dark:text-amber-50'>Hapus {notes.find((n) => n.id === pendingDeleteId && isAudioOnlyNote(n)) ? 'rekaman' : 'catatan'} ini?</h2>
+          <p className='mt-2 text-sm leading-snug text-stone-500 dark:text-stone-400'>
+            {notes.find((n) => n.id === pendingDeleteId && isAudioOnlyNote(n)) ? 'Rekaman dan file audionya akan dihapus dari perangkat. Tidak bisa kembali.' : 'Catatan yang dihapus tidak bisa kembali.'}
+          </p>
           <div className='mt-4 flex gap-2'>
             <button onClick={() => setPendingDeleteId(null)} className='flex-1 rounded-xl border border-stone-200 px-4 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:text-amber-100 dark:hover:bg-stone-800'>Batal</button>
             <button onClick={() => void confirmDeleteNote()} className='flex-1 rounded-xl bg-red-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-red-600'>Hapus</button>
