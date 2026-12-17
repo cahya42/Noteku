@@ -300,9 +300,11 @@ export function RichTextEditor({ content, onChange, editable = true, compact = f
           if (!target) return
           // Kotak centang dan gambar punya aksi sendiri; jangan pindahkan kursor.
           if (target.closest('input, button, a, label, img')) return
+          // Tap di atas teks: biarkan ProseMirror menaruh kursor di titik yang disentuh.
+          if (target.closest('.ProseMirror')) return
           const sel = window.getSelection()
           if (sel && !sel.isCollapsed) return
-          // Tap di mana saja di area catatan: kursor ke awal bila kosong, atau ke akhir bila sudah ada tulisan.
+          // Tap di area kosong di luar teks: kursor ke awal bila kosong, atau ke akhir bila sudah ada tulisan.
           editor.chain().focus(editor.isEmpty ? 'start' : 'end').run()
         }}
       >

@@ -66,6 +66,29 @@ header {
 .tiptap p:first-child {
   margin-top: 0;
 }
+/* Nomor dan peluru daftar tetap terlihat saat mengedit. */
+.tiptap ul {
+  margin: 0.5em 0;
+  padding-left: 1.4em;
+  list-style: disc;
+}
+.tiptap ol {
+  margin: 0.5em 0;
+  padding-left: 1.6em;
+  list-style: decimal;
+}
+.tiptap li {
+  margin: 0.25em 0;
+}
+.tiptap li > p {
+  margin: 0.2em 0;
+}
+.tiptap li::marker {
+  color: #78716c;
+}
+.dark .tiptap li::marker {
+  color: #d6d3d1;
+}
 
 /* Mode lihat catatan: format baca yang rapi. */
 .note-prose {
