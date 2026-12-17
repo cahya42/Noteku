@@ -100,14 +100,21 @@ export function RichTextEditor({ content, onChange, editable = true, compact = f
       toggleTaskList: () => { editor.chain().focus().toggleTaskList().run() },
       toggleListening: () => toggleListening(),
       setTextColor: (color) => {
-        const chain = editor.chain().focus()
+        // Tanpa pilihan teks, warnai seluruh isi catatan agar hasilnya langsung terlihat.
+        const chain = editor.chain()
+        if (editor.state.selection.empty) chain.selectAll()
         if (color) chain.setColor(color).run()
         else chain.unsetColor().run()
+        const end = Math.min(editor.state.selection.to, editor.state.doc.content.size - 1)
+        editor.commands.setTextSelection(end)
       },
       setTextHighlight: (color) => {
-        const chain = editor.chain().focus()
+        const chain = editor.chain()
+        if (editor.state.selection.empty) chain.selectAll()
         if (color) chain.setHighlight({ color }).run()
         else chain.unsetHighlight().run()
+        const end = Math.min(editor.state.selection.to, editor.state.doc.content.size - 1)
+        editor.commands.setTextSelection(end)
       },
     }
     return () => { apiRef.current = null }

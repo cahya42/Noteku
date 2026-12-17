@@ -30,6 +30,31 @@ const colorHex: Record<NoteColor, string> = {
   default: '#94a3b8', red: '#f87171', orange: '#fb923c', yellow: '#facc15', green: '#4ade80',
   teal: '#2dd4bf', blue: '#60a5fa', purple: '#a78bfa', pink: '#f472b6', gray: '#9ca3af',
 }
+// Latar halaman editor mengikuti warna catatan, seperti Google Keep.
+const editorBg: Record<NoteColor, string> = {
+  default: 'bg-slate-50 dark:bg-stone-950',
+  red: 'bg-red-50 dark:bg-red-950/30',
+  orange: 'bg-orange-50 dark:bg-orange-950/30',
+  yellow: 'bg-yellow-50 dark:bg-yellow-950/30',
+  green: 'bg-green-50 dark:bg-green-950/30',
+  teal: 'bg-teal-50 dark:bg-teal-950/30',
+  blue: 'bg-blue-50 dark:bg-blue-950/30',
+  purple: 'bg-purple-50 dark:bg-purple-950/30',
+  pink: 'bg-pink-50 dark:bg-pink-950/30',
+  gray: 'bg-gray-100 dark:bg-gray-900',
+}
+const editorBarBg: Record<NoteColor, string> = {
+  default: 'bg-slate-50/90 dark:bg-stone-950/90',
+  red: 'bg-red-50/90 dark:bg-red-950/80',
+  orange: 'bg-orange-50/90 dark:bg-orange-950/80',
+  yellow: 'bg-yellow-50/90 dark:bg-yellow-950/80',
+  green: 'bg-green-50/90 dark:bg-green-950/80',
+  teal: 'bg-teal-50/90 dark:bg-teal-950/80',
+  blue: 'bg-blue-50/90 dark:bg-blue-950/80',
+  purple: 'bg-purple-50/90 dark:bg-purple-950/80',
+  pink: 'bg-pink-50/90 dark:bg-pink-950/80',
+  gray: 'bg-gray-100/90 dark:bg-gray-900/90',
+}
 const textColorOptions = [
   { value: '#1c1917', label: 'Hitam' }, { value: '#64748b', label: 'Abu-abu' }, { value: '#dc2626', label: 'Merah' },
   { value: '#ea580c', label: 'Oranye' }, { value: '#ca8a04', label: 'Kuning' }, { value: '#16a34a', label: 'Hijau' },
@@ -193,7 +218,7 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
     const viewTitle = isFinanceNote ? 'Keuangan' : title.trim() || 'Tanpa judul'
 
     return (
-      <div className="min-h-screen flex flex-col bg-gradient-to-br from-amber-50 via-orange-50 to-yellow-50 dark:from-stone-900 dark:via-amber-950 dark:to-stone-900">
+      <div className={`min-h-screen flex flex-col ${editorBg[color]}`}>
         <header className="sticky top-0 z-10 border-b border-slate-200/70 bg-white/85 shadow-sm backdrop-blur-md dark:border-slate-700/70 dark:bg-slate-900/85">
           <div className="mx-auto flex max-w-3xl items-center gap-2 px-2 py-2 sm:px-4 sm:py-3">
             <button onClick={onBack} aria-label="Kembali ke beranda" title="Kembali ke beranda" className="shrink-0 rounded-lg p-2 text-stone-700 hover:bg-slate-100 dark:text-amber-50 dark:hover:bg-slate-800">
@@ -274,8 +299,8 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-stone-950">
-      <header className="sticky top-0 z-10 bg-slate-50/90 backdrop-blur-md dark:bg-stone-950/90">
+    <div className={`min-h-screen flex flex-col ${editorBg[color]}`}>
+      <header className={`sticky top-0 z-10 backdrop-blur-md ${editorBarBg[color]}`}>
         <div className="mx-auto flex max-w-3xl items-center gap-2 px-2 py-2 sm:px-4">
           <button onClick={onBack} aria-label="Kembali ke beranda" title="Kembali ke beranda" className="shrink-0 rounded-full p-2.5 text-stone-700 hover:bg-slate-200 dark:text-amber-50 dark:hover:bg-stone-800">
             <ArrowLeft className="h-5 w-5" />
@@ -354,12 +379,12 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
         )}
       </main>
 
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200/70 bg-slate-50/95 backdrop-blur-md dark:border-stone-800 dark:bg-stone-950/95" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+      <div className={`fixed inset-x-0 bottom-0 z-20 border-t border-slate-200/70 backdrop-blur-md dark:border-stone-800 ${editorBarBg[color]}`} style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
         <div className="mx-auto flex max-w-3xl items-center gap-1.5 px-3 py-2">
           <button type="button" onClick={() => { setTab('doc'); setSheet('add') }} aria-label="Tambah isi" title="Tambah isi" className={roundBtn}>
             <Plus className="h-5 w-5" />
           </button>
-          <button type="button" onClick={() => { setTab('doc'); setSheet('color') }} aria-label="Warna catatan" title="Warna" className={roundBtn}>
+          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { setTab('doc'); setSheet('color') }} aria-label="Warna catatan" title="Warna" className={roundBtn}>
             <Palette className="h-5 w-5" />
           </button>
           <button type="button" onClick={() => { setTab('doc'); setShowFormat((v) => !v) }} aria-label="Format teks" title="Format teks" aria-pressed={showFormat} className={`${roundBtn} ${showFormat ? 'bg-indigo-100 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-300' : ''}`}>
@@ -398,7 +423,8 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
                     <button
                       key={c}
                       type="button"
-                      onClick={() => { markDirty(); setColor(c) }}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => { markDirty(); setColor(c); setSheet(null) }}
                       aria-label={`Warna ${c}`}
                       title={c}
                       className={`flex h-10 w-10 items-center justify-center rounded-full ring-2 ${color === c ? 'ring-stone-900 dark:ring-white' : 'ring-transparent'}`}
@@ -412,7 +438,8 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
                 <div className="mb-4 flex flex-wrap items-center gap-3 px-2">
                   <button
                     type="button"
-                    onClick={() => { editorApiRef.current?.setTextColor(null) }}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => { editorApiRef.current?.setTextColor(null); setSheet(null) }}
                     aria-label="Warna tulisan otomatis"
                     title="Otomatis"
                     className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-300 bg-white text-xs font-semibold text-stone-600 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-200"
@@ -421,7 +448,8 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
                     <button
                       key={c.value}
                       type="button"
-                      onClick={() => { editorApiRef.current?.setTextColor(c.value) }}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => { editorApiRef.current?.setTextColor(c.value); setSheet(null) }}
                       aria-label={`Warna tulisan ${c.label}`}
                       title={c.label}
                       className="flex h-9 w-9 items-center justify-center rounded-full text-base font-bold"
@@ -433,7 +461,8 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
                 <div className="flex flex-wrap items-center gap-3 px-2">
                   <button
                     type="button"
-                    onClick={() => { editorApiRef.current?.setTextHighlight(null) }}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => { editorApiRef.current?.setTextHighlight(null); setSheet(null) }}
                     aria-label="Tanpa warna latar teks"
                     title="Tanpa latar"
                     className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-300 bg-white text-stone-500 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-200"
@@ -442,7 +471,8 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
                     <button
                       key={c.value}
                       type="button"
-                      onClick={() => { editorApiRef.current?.setTextHighlight(c.value) }}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => { editorApiRef.current?.setTextHighlight(c.value); setSheet(null) }}
                       aria-label={`Warna latar ${c.label}`}
                       title={c.label}
                       className="h-9 w-9 rounded-full border border-stone-200 dark:border-stone-600"
