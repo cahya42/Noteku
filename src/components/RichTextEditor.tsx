@@ -9,10 +9,12 @@ import Highlight from '@tiptap/extension-highlight'
 import {
   Bold, Italic, Underline as UIcon, Strikethrough, List, ListOrdered, CheckSquare,
   Quote, Code, Heading1, Heading2, Heading3,   Undo, Redo, Image as ImageIcon, Mic, MicOff, Trash2,
+  ChevronsDownUp, ChevronsUpDown,
 
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { fileToDataUrl } from '../lib/image'
+import { PARA_SPACING_MAX, PARA_SPACING_MIN, PARA_SPACING_STEP } from '../lib/spacing'
 
 export interface RichTextEditorApi {
   pickImage: () => void
@@ -34,9 +36,12 @@ interface Props {
   showToolbar?: boolean
   /** Mengisi fungsi editor agar tombol luar (mis. menu +) bisa memanggilnya. */
   apiRef?: { current: RichTextEditorApi | null }
+  /** Skala jarak antar paragraf (1 = normal). */
+  paragraphSpacing?: number
+  onParagraphSpacingChange?: (value: number) => void
 }
 
-export function RichTextEditor({ content, onChange, editable = true, compact = false, showToolbar = true, apiRef }: Props) {
+export function RichTextEditor({ content, onChange, editable = true, compact = false, showToolbar = true, apiRef, paragraphSpacing = 1, onParagraphSpacingChange }: Props) {
   const fileRef = useRef<HTMLInputElement>(null)
   const cameraRef = useRef<HTMLInputElement>(null)
   const [imgBusy, setImgBusy] = useState(false)
@@ -279,6 +284,25 @@ export function RichTextEditor({ content, onChange, editable = true, compact = f
         <span className="w-px bg-slate-300 dark:bg-slate-600 mx-1" />
         <button className={btn(false)} onClick={() => editor.chain().focus().undo().run()} title="Undo"><Undo className="w-4 h-4" /></button>
         <button className={btn(false)} onClick={() => editor.chain().focus().redo().run()} title="Redo"><Redo className="w-4 h-4" /></button>
+        <span className="w-px bg-slate-300 dark:bg-slate-600 mx-1" />
+        <button
+          type="button"
+          className={`${btn(false)} disabled:opacity-40`}
+          disabled={paragraphSpacing <= PARA_SPACING_MIN + 0.001}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => { editor.commands.focus(); onParagraphSpacingChange?.(Math.max(PARA_SPACING_MIN, Math.round((paragraphSpacing - PARA_SPACING_STEP) * 100) / 100)) }}
+          title="Rapatkan spasi paragraf"
+          aria-label="Rapatkan spasi paragraf"
+        ><ChevronsDownUp className="w-4 h-4" /></button>
+        <button
+          type="button"
+          className={`${btn(false)} disabled:opacity-40`}
+          disabled={paragraphSpacing >= PARA_SPACING_MAX - 0.001}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => { editor.commands.focus(); onParagraphSpacingChange?.(Math.min(PARA_SPACING_MAX, Math.round((paragraphSpacing + PARA_SPACING_STEP) * 100) / 100)) }}
+          title="Lebarkan spasi paragraf"
+          aria-label="Lebarkan spasi paragraf"
+        ><ChevronsUpDown className="w-4 h-4" /></button>
       </div>
       )}
       <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void insertImageFile(f) }} />

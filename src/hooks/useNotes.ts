@@ -29,6 +29,7 @@ export function useNotes() {
       tags: partial?.tags ?? [],
       color: partial?.color ?? 'default',
       pinned: partial?.pinned ?? false,
+      paragraphSpacing: partial?.paragraphSpacing ?? 1,
       attachments: partial?.attachments ?? [],
       finance: partial?.finance ?? null,
       archived: partial?.archived ?? false,

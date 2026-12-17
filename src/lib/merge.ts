@@ -1,6 +1,7 @@
 import type { Note } from '../types'
 import type { ImportPayload } from './export'
 import { db, saveFolder } from './db'
+import { clampParagraphSpacing } from './spacing'
 
 export function safeNote(raw: Note): Note {
   return {
@@ -13,6 +14,7 @@ export function safeNote(raw: Note): Note {
     tags: raw.tags ?? [],
     color: raw.color ?? 'default',
     pinned: Boolean(raw.pinned),
+    paragraphSpacing: clampParagraphSpacing(raw.paragraphSpacing),
     attachments: Array.isArray(raw.attachments) ? raw.attachments : [],
     finance: raw.finance
       ? {

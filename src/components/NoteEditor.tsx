@@ -7,6 +7,7 @@ import { FinanceView } from './FinanceView'
 import { AgendaEditor } from './AgendaEditor'
 import { repeatSummary, isDoneOn, agendaColorHex } from '../lib/agenda'
 import { addTemplate } from '../lib/templates'
+import { clampParagraphSpacing } from '../lib/spacing'
 
 const RichTextEditor = lazy(() =>
   import('./RichTextEditor').then((m) => ({ default: m.RichTextEditor }))
@@ -92,6 +93,7 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
   const [tags, setTags] = useState<string[]>(note.tags)
   const [color, setColor] = useState<NoteColor>(note.color)
   const [pinned, setPinned] = useState(note.pinned)
+  const [paragraphSpacing, setParagraphSpacing] = useState(() => clampParagraphSpacing(note.paragraphSpacing))
   const [attachments, setAttachments] = useState<Attachment[]>(() => {
     const all = note.attachments ?? []
     const docText = `${note.contentHtml ?? ''} ${JSON.stringify(note.content ?? '')}`
@@ -128,10 +130,11 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
     tags,
     color,
     pinned,
+    paragraphSpacing,
     attachments,
     finance,
     updatedAt: Date.now(),
-  }), [note, title, content, contentHtml, agenda, folder, tags, color, pinned, attachments, finance])
+  }), [note, title, content, contentHtml, agenda, folder, tags, color, pinned, paragraphSpacing, attachments, finance])
 
   useEffect(() => {
     if (!dirtyRef.current) return
@@ -186,7 +189,7 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
     const isNative = (window as any).Capacitor?.isNativePlatform?.() === true
     if (isNative) {
       const titleText = title.trim() || 'Tanpa judul'
-      const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${titleText}</title><style>body{font-family:system-ui,-apple-system,sans-serif;max-width:760px;margin:24px auto;padding:0 20px;color:#111;line-height:1.6}h1{font-size:1.6em;margin-bottom:12px}img{max-width:100%;height:auto}</style></head><body><h1>${titleText}</h1>${contentHtml || ''}</body></html>`
+      const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${titleText}</title><style>body{font-family:system-ui,-apple-system,sans-serif;max-width:760px;margin:24px auto;padding:0 20px;color:#111;line-height:1.6;--para-space:${paragraphSpacing}}h1{font-size:1.6em;margin-bottom:12px}p{margin:calc(0.7em * var(--para-space,1)) 0}img{max-width:100%;height:auto}</style></head><body><h1>${titleText}</h1>${contentHtml || ''}</body></html>`
       try {
         await nativePrintHtml(html, titleText)
       } catch (e) {
@@ -197,7 +200,7 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
     }
     const w = window.open('', '_blank')
     if (!w) { window.print(); return }
-    w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${titleText}</title><style>body{font-family:system-ui,-apple-system,sans-serif;max-width:760px;margin:24px auto;padding:0 20px;color:#111;line-height:1.6}h1{font-size:1.6em;margin-bottom:12px}img{max-width:100%;height:auto}@media print{body{margin:0;max-width:none}}</style></head><body><h1>${titleText}</h1>${contentHtml || ''}</body></html>`)
+    w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${titleText}</title><style>body{font-family:system-ui,-apple-system,sans-serif;max-width:760px;margin:24px auto;padding:0 20px;color:#111;line-height:1.6;--para-space:${paragraphSpacing}}h1{font-size:1.6em;margin-bottom:12px}p{margin:calc(0.7em * var(--para-space,1)) 0}img{max-width:100%;height:auto}@media print{body{margin:0;max-width:none}}</style></head><body><h1>${titleText}</h1>${contentHtml || ''}</body></html>`)
     w.document.close()
     w.focus()
     setTimeout(() => { w.print() }, 400)
@@ -268,7 +271,7 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
               Catatan ini masih kosong. Klik ikon pensil di kanan atas untuk mulai menulis.
             </div>
           ) : viewTab === 'doc' ? (
-            <article className="note-prose rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-stone-800 sm:p-7" dangerouslySetInnerHTML={{ __html: contentHtml || '' }} />
+            <article className="note-prose rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-stone-800 sm:p-7" style={{ '--para-space': paragraphSpacing } as React.CSSProperties} dangerouslySetInnerHTML={{ __html: contentHtml || '' }} />
           ) : viewTab === 'agenda' ? (
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-stone-800 sm:p-7">
               <ul className="space-y-2">
@@ -345,7 +348,7 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
                 className="w-full bg-transparent py-2 text-2xl font-medium text-stone-900 outline-none placeholder:text-stone-400 dark:text-amber-50"
               />
             )}
-            <div className="h-[calc(100vh-215px)]">
+            <div className="h-[calc(100vh-215px)]" style={{ '--para-space': paragraphSpacing } as React.CSSProperties}>
               <Suspense
                 fallback={
                   <div className="flex h-full items-center justify-center text-sm text-stone-500 dark:text-stone-300">
@@ -358,6 +361,8 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
                   compact
                   showToolbar={showFormat}
                   apiRef={editorApiRef}
+                  paragraphSpacing={paragraphSpacing}
+                  onParagraphSpacingChange={(v) => { markDirty(); setParagraphSpacing(clampParagraphSpacing(v)) }}
                   onChange={(json, html) => { markDirty(); setContent(json); setContentHtml(html) }}
                 />
               </Suspense>

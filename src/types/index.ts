@@ -92,6 +92,8 @@ export interface Note {
   tags: string[]
   color: NoteColor
   pinned: boolean
+  /** Skala jarak antar paragraf. Tanpa nilai = 1 (normal). */
+  paragraphSpacing?: number
   attachments: Attachment[]
   finance: Finance | null
   archived?: boolean

@@ -61,27 +61,27 @@ header {
   outline: none;
 }
 .tiptap p {
-  margin: 0.35em 0;
+  margin: calc(0.35em * var(--para-space, 1)) 0;
 }
 .tiptap p:first-child {
   margin-top: 0;
 }
 /* Nomor dan peluru daftar tetap terlihat saat mengedit. */
 .tiptap ul {
-  margin: 0.5em 0;
+  margin: calc(0.5em * var(--para-space, 1)) 0;
   padding-left: 1.4em;
   list-style: disc;
 }
 .tiptap ol {
-  margin: 0.5em 0;
+  margin: calc(0.5em * var(--para-space, 1)) 0;
   padding-left: 1.6em;
   list-style: decimal;
 }
 .tiptap li {
-  margin: 0.25em 0;
+  margin: calc(0.25em * var(--para-space, 1)) 0;
 }
 .tiptap li > p {
-  margin: 0.2em 0;
+  margin: calc(0.2em * var(--para-space, 1)) 0;
 }
 .tiptap li::marker {
   color: #78716c;
@@ -107,22 +107,22 @@ header {
   margin-bottom: 0;
 }
 .note-prose p {
-  margin: 0.7em 0;
+  margin: calc(0.7em * var(--para-space, 1)) 0;
 }
 .note-prose h1 {
-  margin: 1.1em 0 0.5em;
+  margin: calc(1.1em * var(--para-space, 1)) 0 calc(0.5em * var(--para-space, 1));
   font-size: 1.6rem;
   font-weight: 700;
   line-height: 1.25;
 }
 .note-prose h2 {
-  margin: 1em 0 0.45em;
+  margin: calc(1em * var(--para-space, 1)) 0 calc(0.45em * var(--para-space, 1));
   font-size: 1.3rem;
   font-weight: 700;
   line-height: 1.3;
 }
 .note-prose h3 {
-  margin: 0.9em 0 0.4em;
+  margin: calc(0.9em * var(--para-space, 1)) 0 calc(0.4em * var(--para-space, 1));
   font-size: 1.1rem;
   font-weight: 600;
   line-height: 1.35;
@@ -140,23 +140,23 @@ header {
   text-decoration: line-through;
 }
 .note-prose ul {
-  margin: 0.7em 0;
+  margin: calc(0.7em * var(--para-space, 1)) 0;
   padding-left: 1.4em;
   list-style: disc;
 }
 .note-prose ol {
-  margin: 0.7em 0;
+  margin: calc(0.7em * var(--para-space, 1)) 0;
   padding-left: 1.4em;
   list-style: decimal;
 }
 .note-prose li {
-  margin: 0.25em 0;
+  margin: calc(0.25em * var(--para-space, 1)) 0;
 }
 .note-prose li > p {
-  margin: 0.2em 0;
+  margin: calc(0.2em * var(--para-space, 1)) 0;
 }
 .note-prose blockquote {
-  margin: 0.8em 0;
+  margin: calc(0.8em * var(--para-space, 1)) 0;
   padding: 0.1em 0 0.1em 0.9em;
   border-left: 3px solid #c7d2fe;
   color: #57534e;
@@ -167,7 +167,7 @@ header {
   color: #d6d3d1;
 }
 .note-prose pre {
-  margin: 0.8em 0;
+  margin: calc(0.8em * var(--para-space, 1)) 0;
   padding: 0.8em 1em;
   border-radius: 0.75rem;
   background: #f5f5f4;
@@ -202,11 +202,11 @@ header {
   display: block;
   max-width: 100%;
   height: auto;
-  margin: 0.9em 0;
+  margin: calc(0.9em * var(--para-space, 1)) 0;
   border-radius: 0.75rem;
 }
 .note-prose hr {
-  margin: 1.2em 0;
+  margin: calc(1.2em * var(--para-space, 1)) 0;
   border: 0;
   border-top: 1px solid #e7e5e4;
 }
@@ -218,14 +218,14 @@ header {
 .note-prose ul[data-type="taskList"] {
   list-style: none;
   padding-left: 0;
-  margin: 0.5em 0;
+  margin: calc(0.5em * var(--para-space, 1)) 0;
 }
 .tiptap ul[data-type="taskList"] li,
 .note-prose ul[data-type="taskList"] li {
   display: flex;
   align-items: flex-start;
   gap: 0.6em;
-  margin: 0.3em 0;
+  margin: calc(0.3em * var(--para-space, 1)) 0;
 }
 .tiptap ul[data-type="taskList"] li > label,
 .note-prose ul[data-type="taskList"] li > label {
