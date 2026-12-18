@@ -4,6 +4,7 @@ import { Pin, Trash2, Tag, Folder, MoreVertical, Check, Plus, Pencil, X, Image a
 import type { Note, NoteColor } from '../types'
 import { highlightText } from './Highlight'
 import { formatRupiah } from '../lib/image'
+import { clampParagraphSpacing } from '../lib/spacing'
 import { financeEntries, financeDueItems } from './NoteMediaPanel'
 
 const colorMap: Record<NoteColor, string> = {
@@ -43,7 +44,11 @@ export function NoteCard({
   const [renameValue, setRenameValue] = useState('')
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
-  const rawText = (note.contentHtml || '').replace(/<[^>]*>/g, ' ')
+  // Pratinjau mempertahankan batas paragraf agar jarak paragraf catatan juga terlihat.
+  const rawText = (note.contentHtml || '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|li|h[1-6]|blockquote|div|tr)>/gi, '\n\n')
+    .replace(/<[^>]*>/g, '')
   const currentFolder = (note.folder ?? '').trim()
 
   const pick = (name: string) => {
@@ -85,7 +90,7 @@ export function NoteCard({
   })()
   const q = searchQuery.trim().toLowerCase()
   const snippet = (() => {
-    const flat = rawText.replace(/\s+/g, ' ').trim()
+    const flat = rawText.replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim()
     if (!q) return flat
     const at = flat.toLowerCase().indexOf(q)
     if (at < 0) return flat
@@ -93,6 +98,11 @@ export function NoteCard({
     const end = Math.min(flat.length, at + q.length + 120)
     return `${start > 0 ? '…' : ''}${flat.slice(start, end)}${end < flat.length ? '…' : ''}`
   })()
+  const paraSpace = clampParagraphSpacing(note.paragraphSpacing)
+  const previewParagraphs = snippet
+    .split(/\n{2,}/)
+    .map((s) => s.replace(/\n/g, ' ').trim())
+    .filter(Boolean)
   const financeTitle = 'Keuangan'
   const entries = financeEntries(note.finance)
   const entryCount = entries.filter((e) => e.amount > 0 || e.note.trim()).length
@@ -290,9 +300,24 @@ export function NoteCard({
           <Mic className={isTile ? 'h-4 w-4 shrink-0' : 'h-3.5 w-3.5 shrink-0'} /> Rekaman suara
         </p>
       ) : (
-        <p className={`text-stone-700 dark:text-amber-100/80 whitespace-pre-wrap break-words ${isTile ? 'text-[13px] leading-snug line-clamp-3' : 'text-sm'} ${layout === 'compact' ? 'line-clamp-2' : isList ? 'line-clamp-3' : isTile ? '' : 'line-clamp-4'}`}>
-          {snippet ? highlightText(snippet, searchQuery) : 'Catatan kosong'}
-        </p>
+        <div
+          className={`overflow-hidden text-stone-700 dark:text-amber-100/80 break-words ${isTile ? 'text-[13px] leading-snug max-h-[3.5rem]' : 'text-sm'} ${layout === 'compact' ? 'max-h-[2.5rem]' : isList ? 'max-h-[4rem]' : isTile ? '' : 'max-h-[5rem]'}`}
+          style={{ '--para-space': paraSpace } as React.CSSProperties}
+        >
+          {previewParagraphs.length === 0 ? (
+            <p>{'Catatan kosong'}</p>
+          ) : (
+            previewParagraphs.map((p, i) => (
+              <p
+                key={i}
+                className='break-words'
+                style={{ marginBottom: 'calc(0.45em * var(--para-space, 1))' }}
+              >
+                {highlightText(p, searchQuery)}
+              </p>
+            ))
+          )}
+        </div>
       )}
       {note.folder && !isTile && (
         <span className="mt-3 inline-flex items-center gap-1 rounded-full bg-stone-200/70 px-2 py-0.5 text-xs text-stone-700 dark:bg-stone-700 dark:text-stone-200">
