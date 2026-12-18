@@ -20,6 +20,16 @@ export default defineConfig({
         orientation: 'any',
         scope: '/',
         start_url: '/',
+        share_target: {
+          action: '/?share=1',
+          method: 'GET',
+          enctype: 'application/x-www-form-urlencoded',
+          params: {
+            title: 'title',
+            text: 'text',
+            url: 'url',
+          },
+        },
         icons: [
           { src: 'icon-192.jpg', sizes: '192x192', type: 'image/jpeg' },
           { src: 'icon-512.jpg', sizes: '512x512', type: 'image/jpeg' },

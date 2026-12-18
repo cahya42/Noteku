@@ -47,6 +47,24 @@ export default function App() {
     document.documentElement.classList.toggle('dark', dark)
   }, [dark])
 
+  // Tangkap konten yang dibagikan dari aplikasi lain (PWA share target).
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('share') !== '1') return
+    const title = params.get('title') || ''
+    const text = params.get('text') || ''
+    const url = params.get('url') || ''
+    const body = [text, url].filter(Boolean).join('\n\n')
+    if (!title && !body) return
+    void (async () => {
+      await createNote({ title: title || 'Dibagikan', contentHtml: plainTextToHtml(body), content: plainTextToHtml(body) })
+      // Bersihkan param agar tidak membuat catatan ulang saat muat ulang.
+      const clean = new URL(window.location.href)
+      clean.search = ''
+      window.history.replaceState({}, '', clean.toString())
+    })()
+  }, [createNote])
+
   // Tombol back Android: kembali ke beranda, bukan menutup aplikasi.
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return

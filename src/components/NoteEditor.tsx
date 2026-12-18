@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react'
-import { ArrowLeft, Pin, Tag, Palette, BookOpen, Printer, Bookmark, Folder, Plus, Wallet, X, Pencil, MoreVertical, Check, Camera, Image as ImageIcon, CheckSquare, Mic } from 'lucide-react'
+import { ArrowLeft, Pin, Tag, Palette, BookOpen, Printer, Bookmark, Folder, Plus, Wallet, X, Pencil, MoreVertical, Check, Camera, Image as ImageIcon, CheckSquare, Mic, Share2 } from 'lucide-react'
 import type { RichTextEditorApi } from './RichTextEditor'
 import { nativePrintHtml } from '../lib/nativePrint'
 import type { Attachment, Finance, Note, NoteColor } from '../types'
@@ -206,6 +206,26 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
     setTimeout(() => { w.print() }, 400)
   }
 
+  const handleShare = async () => {
+    const titleText = title.trim() || 'Tanpa judul'
+    const text = (contentHtml || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
+    const payload = { title: titleText, text: text.slice(0, 5000) }
+    try {
+      if (typeof navigator !== 'undefined' && typeof (navigator as any).share === 'function') {
+        await (navigator as any).share(payload)
+        return
+      }
+    } catch {
+      // Pengguna membatalkan atau tidak didukung; lanjut ke fallback.
+    }
+    try {
+      await navigator.clipboard.writeText(`${titleText}\n\n${payload.text}`)
+      alert('Catatan disalin ke papan klip.')
+    } catch {
+      alert('Tidak bisa membagikan. Salin manual dari editor.')
+    }
+  }
+
   // Mode lihat: tampilan baca penuh yang rapi. Panah kiri kembali ke beranda,
   // ikon pensil di kanan atas membuka mode edit.
   if (!editing) {
@@ -317,6 +337,9 @@ export function NoteEditor({ note, folders, onAddFolder, onBack, onSave, startEd
           </button>
           <button onClick={handlePrint} aria-label="Cetak PDF" title="Cetak / simpan PDF" className="shrink-0 rounded-2xl bg-slate-100 p-2.5 text-stone-700 hover:bg-slate-200 dark:bg-stone-800 dark:text-amber-50 dark:hover:bg-stone-700">
             <Printer className="h-5 w-5" />
+          </button>
+          <button onClick={handleShare} aria-label="Bagikan catatan" title="Bagikan catatan" className="shrink-0 rounded-2xl bg-slate-100 p-2.5 text-stone-700 hover:bg-slate-200 dark:bg-stone-800 dark:text-amber-50 dark:hover:bg-stone-700">
+            <Share2 className="h-5 w-5" />
           </button>
         </div>
       </header>
